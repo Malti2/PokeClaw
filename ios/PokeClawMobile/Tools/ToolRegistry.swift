@@ -67,10 +67,21 @@ struct ToolDefinition: @unchecked Sendable {
 }
 
 final class ToolRegistry: @unchecked Sendable {
+    private static let disabledCategoriesKey = "pokeclaw.disabledCategories"
+
     private let lock = NSLock()
+    private let defaults: UserDefaults?
     private var tools: [String: ToolDefinition] = [:]
     private var order: [String] = []
     private var disabledCategories: Set<ToolCategory> = []
+
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        if let saved = defaults?.stringArray(forKey: Self.disabledCategoriesKey) {
+            let restored = saved.compactMap { ToolCategory(rawValue: $0) }.filter { $0 != .core }
+            self.disabledCategories = Set(restored)
+        }
+    }
 
     func register(_ tool: ToolDefinition) {
         lock.lock()
@@ -94,6 +105,7 @@ final class ToolRegistry: @unchecked Sendable {
         } else {
             disabledCategories.insert(category)
         }
+        defaults?.set(disabledCategories.map(\.rawValue).sorted(), forKey: Self.disabledCategoriesKey)
     }
 
     func isCategoryEnabled(_ category: ToolCategory) -> Bool {
