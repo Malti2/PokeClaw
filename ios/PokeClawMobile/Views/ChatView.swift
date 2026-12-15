@@ -78,6 +78,12 @@ struct ChatView: View {
                     .disabled(controller.messages.isEmpty)
                 }
             }
+            .onChange(of: controller.draftPrompt) { _, newDraft in
+                if !newDraft.isEmpty {
+                    inputText = newDraft
+                    controller.draftPrompt = ""
+                }
+            }
             .onChange(of: selectedPhotoItem) { _, newItem in
                 Task {
                     if let data = try? await newItem?.loadTransferable(type: Data.self),

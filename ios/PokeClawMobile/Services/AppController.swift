@@ -11,6 +11,7 @@ final class AppController: ObservableObject {
     static let shared = AppController()
 
     @Published var messages: [ChatMessage] = []
+    @Published var draftPrompt: String = ""
     @Published var tunnelStatus: TunnelStatus = .disconnected
     @Published var isWaitingForPoke: Bool = false
     @Published var permissionMode: PermissionMode = .ask {
@@ -210,8 +211,9 @@ final class AppController: ObservableObject {
         guard url.scheme == "pokeclaw" else { return }
         if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
            let prompt = comps.queryItems?.first(where: { $0.name == "prompt" })?.value,
-           !prompt.isEmpty {
-            queueExternalPrompt(prompt)
+           !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Prefill the chat composer so external apps cannot auto-send prompts without user confirmation.
+            draftPrompt = prompt
         }
     }
 
