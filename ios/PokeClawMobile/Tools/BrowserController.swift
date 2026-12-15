@@ -58,7 +58,9 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate 
             const rect = el.getBoundingClientRect();
             if (rect.width <= 0 || rect.height <= 0) continue;
             const tag = el.tagName.toLowerCase();
-            const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.placeholder || '').trim().slice(0, 60);
+            const isPassword = tag === 'input' && (el.type || '').toLowerCase() === 'password';
+            const rawVal = isPassword ? (el.value ? '[password redacted]' : '') : (el.value || '');
+            const text = (el.innerText || rawVal || el.getAttribute('aria-label') || el.placeholder || '').trim().slice(0, 60);
             const href = el.href ? ' -> ' + el.href.slice(0, 80) : '';
             items.push('[' + idx + '] <' + tag + '> ' + text + href);
             idx++;
