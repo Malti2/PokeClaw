@@ -68,6 +68,7 @@ actor YamuxStream {
     private weak var session: YamuxSession?
     private var buffer = Data()
     private var remoteClosed = false
+    private var remoteReset = false
     private var localClosed = false
     private var sendWindow: Int = YamuxStream.initialWindowSize
     private var readContinuations: [CheckedContinuation<Data, Never>] = []
@@ -78,12 +79,17 @@ actor YamuxStream {
         self.session = session
     }
 
-    func receiveData(_ chunk: Data, fin: Bool) {
+    func receiveData(_ chunk: Data, fin: Bool, rst: Bool = false) {
         if !chunk.isEmpty {
             buffer.append(chunk)
         }
         if fin {
             remoteClosed = true
+        }
+        if rst {
+            remoteClosed = true
+            remoteReset = true
+            flushSendWindowWaiters()
         }
         flushReaders()
     }
@@ -94,10 +100,13 @@ actor YamuxStream {
         flushSendWindowWaiters()
     }
 
-    func markRemoteClosed() {
+    func markRemoteClosed(reset: Bool = false) {
         remoteClosed = true
+        if reset {
+            remoteReset = true
+            flushSendWindowWaiters()
+        }
         flushReaders()
-        flushSendWindowWaiters()
     }
 
     private func flushSendWindowWaiters() {
@@ -146,16 +155,16 @@ actor YamuxStream {
     }
 
     func write(_ data: Data) async throws {
-        guard !localClosed, let session else { return }
+        guard !localClosed && !remoteReset, let session else { return }
         let maxChunk = 32 * 1024
         var offset = 0
         while offset < data.count {
-            while sendWindow <= 0 && !localClosed && !remoteClosed {
+            while sendWindow <= 0 && !localClosed && !remoteReset {
                 await withCheckedContinuation { cont in
                     sendWindowContinuations.append(cont)
                 }
             }
-            guard !localClosed && !remoteClosed else { return }
+            guard !localClosed && !remoteReset else { return }
             let allowance = min(maxChunk, sendWindow, data.count - offset)
             let slice = data.subdata(in: offset..<(offset + allowance))
             sendWindow -= allowance
@@ -218,7 +227,7 @@ actor YamuxSession {
         try? await ws.send(.data(header.encode()))
         ws.cancel(with: .goingAway, reason: nil)
         for stream in streams.values {
-            await stream.markRemoteClosed()
+            await stream.markRemoteClosed(reset: true)
         }
         streams.removeAll()
     }
@@ -294,7 +303,7 @@ actor YamuxSession {
         closed = true
         keepAliveTask?.cancel()
         for stream in streams.values {
-            await stream.markRemoteClosed()
+            await stream.markRemoteClosed(reset: true)
         }
         streams.removeAll()
         if !wasLocallyClosed {
@@ -349,7 +358,7 @@ actor YamuxSession {
             }
             if header.flags.contains(.fin) || header.flags.contains(.rst) {
                 if let stream = streams[header.streamID] {
-                    await stream.markRemoteClosed()
+                    await stream.markRemoteClosed(reset: header.flags.contains(.rst))
                 }
             }
         case .data:
@@ -358,8 +367,11 @@ actor YamuxSession {
             if isNew {
                 await sendAck(streamID: header.streamID)
             }
-            let isFin = header.flags.contains(.fin) || header.flags.contains(.rst)
-            await stream.receiveData(payload, fin: isFin)
+            await stream.receiveData(
+                payload,
+                fin: header.flags.contains(.fin),
+                rst: header.flags.contains(.rst)
+            )
             if isNew {
                 let handler = onStream
                 Task { await handler(stream) }
