@@ -20,7 +20,16 @@ extension View {
             self.glassEffect(base, in: .rect(cornerRadius: cornerRadius))
         } else {
             self
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .background {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                        if let tint {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(tint)
+                        }
+                    }
+                }
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
@@ -28,7 +37,16 @@ extension View {
         }
         #else
         self
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    if let tint {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(tint)
+                    }
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
@@ -52,12 +70,22 @@ extension View {
             self.glassEffect(base, in: .capsule)
         } else {
             self
-                .background(.ultraThinMaterial, in: Capsule())
+                .background {
+                    ZStack {
+                        Capsule().fill(.ultraThinMaterial)
+                        if let tint { Capsule().fill(tint) }
+                    }
+                }
                 .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
         }
         #else
         self
-            .background(.ultraThinMaterial, in: Capsule())
+            .background {
+                ZStack {
+                    Capsule().fill(.ultraThinMaterial)
+                    if let tint { Capsule().fill(tint) }
+                }
+            }
             .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
         #endif
     }
@@ -78,12 +106,22 @@ extension View {
             self.glassEffect(base, in: .circle)
         } else {
             self
-                .background(.ultraThinMaterial, in: Circle())
+                .background {
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        if let tint { Circle().fill(tint) }
+                    }
+                }
                 .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
         }
         #else
         self
-            .background(.ultraThinMaterial, in: Circle())
+            .background {
+                ZStack {
+                    Circle().fill(.ultraThinMaterial)
+                    if let tint { Circle().fill(tint) }
+                }
+            }
             .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
         #endif
     }
