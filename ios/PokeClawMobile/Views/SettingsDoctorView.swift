@@ -25,9 +25,17 @@ struct SettingsDoctorView: View {
                             Text("Enter code on poke.com/device:")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(code.userCode)
-                                .font(.title2.monospaced().bold())
-                                .textSelection(.enabled)
+                            HStack {
+                                Text(code.userCode)
+                                    .font(.title2.monospaced().bold())
+                                    .textSelection(.enabled)
+                                Spacer()
+                                Button("Open Login") {
+                                    controller.safariLoginCode = code
+                                }
+                                .font(.caption.weight(.semibold))
+                                .pokeGlassButtonStyle()
+                            }
                         }
                     }
 
