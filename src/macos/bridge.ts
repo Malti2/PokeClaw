@@ -57,6 +57,7 @@ export interface MacScreenshotInfo {
   originY: number;
   format: "png" | "jpeg";
   annotatedCount: number;
+  annotatedIds?: string[];
 }
 
 let compileInFlight: Promise<string> | null = null;

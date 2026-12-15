@@ -25,6 +25,10 @@ func fail(_ message: String, extra: [String: Any] = [:]) -> Never {
 
 // MARK: - CLI Arg Parsing
 
+private let BOOLEAN_FLAGS: Set<String> = [
+    "all", "hover", "clear", "submit", "paste", "interactive-only"
+]
+
 struct Args {
     let command: String
     let flags: [String: String]
@@ -42,7 +46,16 @@ struct Args {
             let arg = argv[i]
             if arg.hasPrefix("--") {
                 let key = String(arg.dropFirst(2))
-                if i + 1 < argv.count && !argv[i + 1].hasPrefix("--") {
+                if BOOLEAN_FLAGS.contains(key) {
+                    if i + 1 < argv.count && (argv[i + 1].lowercased() == "true" || argv[i + 1].lowercased() == "false") {
+                        f[key] = argv[i + 1]
+                        i += 2
+                    } else {
+                        b.insert(key)
+                        i += 1
+                    }
+                } else if i + 1 < argv.count {
+                    // Always consume the next token as the flag value, even if it starts with "--"
                     f[key] = argv[i + 1]
                     i += 2
                 } else {
@@ -373,8 +386,10 @@ func cmdWindowAction(_ args: Args) {
     }
     let titleSub = args.str("title")?.lowercased()
     let win: AXUIElement
-    if let sub = titleSub, !sub.isEmpty,
-       let matched = wins.first(where: { (axString($0, kAXTitleAttribute) ?? "").lowercased().contains(sub) }) {
+    if let sub = titleSub, !sub.isEmpty {
+        guard let matched = wins.first(where: { (axString($0, kAXTitleAttribute) ?? "").lowercased().contains(sub) }) else {
+            fail("No window matching title \"\(args.str("title") ?? "")\" found for \(app.localizedName ?? "app").")
+        }
         win = matched
     } else {
         win = wins[0]
@@ -583,16 +598,20 @@ func postMouseClick(x: Double, y: Double, button: String, clicks: Int, modifiers
     }
 }
 
+func requireAccessibility() {
+    guard AXIsProcessTrusted() else {
+        fail("Accessibility permission not granted. Enable your terminal in System Settings -> Privacy & Security -> Accessibility.", extra: ["needsAccessibility": true])
+    }
+}
+
 func cmdClick(_ args: Args) {
+    requireAccessibility()
     let button = args.str("button") ?? "left"
     let clicks = args.int("clicks", default: 1)
     let modifiers = parseModifiers(args.str("modifiers"))
     let hover = args.has("hover")
 
     if let path = args.str("path") {
-        guard AXIsProcessTrusted() else {
-            fail("Accessibility permission not granted.", extra: ["needsAccessibility": true])
-        }
         guard let (el, pid) = resolveAXPath(path) else {
             fail("Element path is stale or not found: \(path). Take a fresh ui_snapshot.")
         }
@@ -629,6 +648,7 @@ func cmdClick(_ args: Args) {
 }
 
 func cmdDrag(_ args: Args) {
+    requireAccessibility()
     guard let x1 = args.dbl("x1"), let y1 = args.dbl("y1"),
           let x2 = args.dbl("x2"), let y2 = args.dbl("y2") else {
         fail("drag requires --x1, --y1, --x2, --y2")
@@ -657,6 +677,7 @@ func cmdDrag(_ args: Args) {
 }
 
 func cmdScroll(_ args: Args) {
+    requireAccessibility()
     let dx = Int32(args.int("dx", default: 0))
     let dy = Int32(args.int("dy", default: 0))
     if let x = args.dbl("x"), let y = args.dbl("y") {
@@ -705,7 +726,11 @@ func typeUnicode(_ text: String) {
     let chunkSize = 16
     var offset = 0
     while offset < utf16.count {
-        let end = min(offset + chunkSize, utf16.count)
+        var end = min(offset + chunkSize, utf16.count)
+        // Never split a UTF-16 surrogate pair (e.g. emoji) across chunk boundaries.
+        if end < utf16.count && end > offset + 1 && UTF16.isLeadSurrogate(utf16[end - 1]) {
+            end -= 1
+        }
         let slice = Array(utf16[offset..<end])
         if let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true) {
             slice.withUnsafeBufferPointer { buf in
@@ -724,16 +749,40 @@ func typeUnicode(_ text: String) {
     }
 }
 
+func snapshotPasteboard(_ pb: NSPasteboard) -> [[(NSPasteboard.PasteboardType, Data)]] {
+    guard let items = pb.pasteboardItems else { return [] }
+    return items.map { item in
+        item.types.compactMap { type in
+            guard let data = item.data(forType: type) else { return nil }
+            return (type, data)
+        }
+    }
+}
+
+func restorePasteboard(_ pb: NSPasteboard, snapshot: [[(NSPasteboard.PasteboardType, Data)]]) {
+    pb.clearContents()
+    guard !snapshot.isEmpty else { return }
+    let restored: [NSPasteboardItem] = snapshot.compactMap { entries in
+        guard !entries.isEmpty else { return nil }
+        let item = NSPasteboardItem()
+        for (type, data) in entries {
+            item.setData(data, forType: type)
+        }
+        return item
+    }
+    if !restored.isEmpty {
+        pb.writeObjects(restored)
+    }
+}
+
 func cmdType(_ args: Args) {
+    requireAccessibility()
     let text = args.reqStr("text")
     let clear = args.has("clear")
     let submit = args.has("submit")
     let usePaste = args.has("paste") || text.contains("\n") || text.count > 100
 
     if let path = args.str("path") {
-        guard AXIsProcessTrusted() else {
-            fail("Accessibility permission not granted.", extra: ["needsAccessibility": true])
-        }
         guard let (el, pid) = resolveAXPath(path) else {
             fail("Element path not found: \(path). Take a fresh ui_snapshot.")
         }
@@ -757,16 +806,13 @@ func cmdType(_ args: Args) {
 
     if usePaste {
         let pb = NSPasteboard.general
-        let prev = pb.string(forType: .string)
+        let saved = snapshotPasteboard(pb)
         pb.clearContents()
         pb.setString(text, forType: .string)
         usleep(25_000)
         postKey(code: 9, flags: .maskCommand) // Cmd+V
         usleep(80_000)
-        if let prev = prev {
-            pb.clearContents()
-            pb.setString(prev, forType: .string)
-        }
+        restorePasteboard(pb, snapshot: saved)
     } else {
         typeUnicode(text)
     }
@@ -780,6 +826,7 @@ func cmdType(_ args: Args) {
 }
 
 func cmdHotkey(_ args: Args) {
+    requireAccessibility()
     let combo = args.reqStr("keys").lowercased()
     let parts = combo.split(whereSeparator: { $0 == "+" || $0 == " " }).map(String.init)
     if parts.isEmpty { fail("Empty hotkey.") }
@@ -915,7 +962,7 @@ func cmdScreenshot(_ args: Args) {
     ctx.interpolationQuality = .high
     ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: targetW, height: targetH))
 
-    var annotatedCount = 0
+    var annotatedIds: [String] = []
     if let annPath = args.str("annotate"),
        let data = try? Data(contentsOf: URL(fileURLWithPath: annPath)),
        let boxes = try? JSONDecoder().decode([BoxSpec].self, from: data) {
@@ -940,7 +987,7 @@ func cmdScreenshot(_ args: Args) {
             let ryTop = (b.y - originY) * scaleY
             let rw = b.w * scaleX
             let rh = b.h * scaleY
-            if rx + rw < 0 || ryTop + rh < 0 || rx > Double(targetW) || ryTop > Double(targetH) {
+            if rx + rw <= 0 || ryTop + rh <= 0 || rx >= Double(targetW) || ryTop >= Double(targetH) {
                 continue
             }
             // CGContext origin is bottom-left
@@ -961,7 +1008,7 @@ func cmdScreenshot(_ args: Args) {
             badgeBg.setFill()
             NSBezierPath(roundedRect: badgeRect, xRadius: 3, yRadius: 3).fill()
             label.draw(at: NSPoint(x: bx + padX, y: by + padY), withAttributes: textAttrs)
-            annotatedCount += 1
+            annotatedIds.append(b.id)
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -997,7 +1044,8 @@ func cmdScreenshot(_ args: Args) {
         "originX": Int(originX),
         "originY": Int(originY),
         "format": (format == "jpeg" || format == "jpg") ? "jpeg" : "png",
-        "annotatedCount": annotatedCount
+        "annotatedCount": annotatedIds.count,
+        "annotatedIds": annotatedIds
     ])
 }
 

@@ -2,8 +2,8 @@ import { err, ok, optNumber, optString, schemaFor, type ToolDefinition, type Too
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runMacHelper, type MacScreenshotInfo } from "../macos/bridge";
-import { captureLiveSnapshot } from "./ui";
+import { runMacHelper, type MacScreenshotInfo, type MacWindowInfo } from "../macos/bridge";
+import { captureLiveSnapshot, type FlatNode } from "./ui";
 
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB cap on the image we hand to Poke
 
@@ -166,15 +166,25 @@ async function captureMacScreenshot(args: Record<string, unknown>, note?: string
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const outPath = join(tmpdir(), `pokeclaw-screenshot-${stamp}.${fmt === "jpeg" ? "jpg" : "png"}`);
   let boxesPath: string | null = null;
-  let legendLines: string[] = [];
+  const clickableById = new Map<string, FlatNode>();
 
   try {
     if (annotate) {
-      const snap = await captureLiveSnapshot({ app, maxDepth: 8, maxNodes: 350 });
+      let snapshotApp = app;
+      if (!snapshotApp && windowId !== undefined) {
+        const wins = await runMacHelper<MacWindowInfo[]>(["windows"]);
+        if (wins.ok) {
+          const match = wins.data.find((w) => w.id === windowId);
+          if (match) snapshotApp = String(match.pid);
+        }
+      }
+      const snap = await captureLiveSnapshot({ app: snapshotApp, maxDepth: 8, maxNodes: 350 });
       if (snap.ok) {
+        // Note: negative x/y are valid on secondary displays positioned left/above the primary display.
         const clickable = snap.flat
-          .filter((el) => el.clickable && el.x >= 0 && el.w > 2 && el.h > 2)
+          .filter((el) => el.clickable && el.w > 2 && el.h > 2)
           .slice(0, 80);
+        for (const el of clickable) clickableById.set(el.id, el);
         const boxes = clickable.map((el) => ({
           id: el.id,
           x: el.x,
@@ -184,9 +194,6 @@ async function captureMacScreenshot(args: Record<string, unknown>, note?: string
         }));
         boxesPath = join(tmpdir(), `pokeclaw-boxes-${stamp}.json`);
         await writeFile(boxesPath, JSON.stringify(boxes), "utf-8");
-        legendLines = clickable.map(
-          (el) => `  [${el.id}] ${el.role}${el.name ? ` "${el.name}"` : ""}${el.value && el.value !== el.name ? ` val="${el.value}"` : ""}`,
-        );
       }
     }
 
@@ -215,6 +222,17 @@ async function captureMacScreenshot(args: Record<string, unknown>, note?: string
       `Screenshot captured (${(buf.length / 1024).toFixed(0)} KB ${fmt.toUpperCase()}, ` +
       `image ${info.width}x${info.height}, logical screen ${info.logicalWidth}x${info.logicalHeight} ` +
       `origin ${info.originX},${info.originY}).`;
+
+    // Only include elements that were actually drawn inside the captured window/region/display
+    // so the legend never discloses UI content outside the requested capture bounds.
+    const drawnIds = info.annotatedIds ?? [];
+    const legendLines = drawnIds
+      .map((id) => clickableById.get(id))
+      .filter((el): el is FlatNode => Boolean(el))
+      .map(
+        (el) => `  [${el.id}] ${el.role}${el.name ? ` "${el.name}"` : ""}${el.value && el.value !== el.name ? ` val="${el.value}"` : ""}`,
+      );
+
     const legend =
       legendLines.length > 0
         ? `\nAnnotated clickable elements (${info.annotatedCount} drawn, use ids with ui_click / ui_type):\n${legendLines.join("\n")}`
