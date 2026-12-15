@@ -113,7 +113,7 @@ export function formatSnapshot(flat: FlatNode[], maxNodes = 300): string {
     const indent = "  ".repeat(Math.min(el.depth, 8));
     const label = el.name ? ` "${el.name}"` : "";
     const val = el.value && el.value !== el.name ? ` val="${el.value}"` : "";
-    const geom = el.x >= 0 ? ` ${el.x},${el.y} ${el.w}x${el.h}` : "";
+    const geom = el.w > 0 && el.h > 0 ? ` ${el.x},${el.y} ${el.w}x${el.h}` : "";
     const flags: string[] = [];
     if (el.clickable) flags.push("clickable");
     if (el.focused) flags.push("focused");
@@ -152,7 +152,7 @@ export function getLastSnapshot(): { app: string; nodes: FlatNode[] } {
 /** Parse either an element id ("e12") -> center coords, or "x,y" coords. */
 export function parsePointOrElement(target: string): { x: number; y: number } | null {
   const node = resolveNode(target);
-  if (node && node.x >= 0 && node.w > 0 && node.h > 0) {
+  if (node && node.w > 0 && node.h > 0) {
     return {
       x: Math.round(node.x + node.w / 2),
       y: Math.round(node.y + node.h / 2),
@@ -172,11 +172,12 @@ interface NativeSnapshotPayload {
   roots: UiNode[];
 }
 
-/** Take a live native AX snapshot and remember its elements. Shared with screenshot(annotate=true). */
+/** Take a live native AX snapshot and optionally remember its elements. Shared with screenshot(annotate=true). */
 export async function captureLiveSnapshot(opts: {
   app?: string;
   maxDepth?: number;
   maxNodes?: number;
+  remember?: boolean;
 } = {}): Promise<{ ok: true; app: string; pid: number; flat: FlatNode[] } | { ok: false; error: string }> {
   const args = ["snapshot"];
   if (opts.app) args.push("--app", opts.app);
@@ -187,7 +188,9 @@ export async function captureLiveSnapshot(opts: {
   if (!res.ok) return { ok: false, error: res.error };
 
   const flat = flattenSnapshot(res.data.roots ?? []);
-  rememberSnapshot(flat, res.data.app);
+  if (opts.remember !== false) {
+    rememberSnapshot(flat, res.data.app);
+  }
   return { ok: true, app: res.data.app, pid: res.data.pid, flat };
 }
 
@@ -527,7 +530,7 @@ export const uiWaitTool: ToolDefinition = {
     },
     [],
   ),
-  permission: "read",
+  permission: "write",
   handler: async (args) => {
     const query = optString(args, "query");
     const app = optString(args, "app");
@@ -548,10 +551,11 @@ export const uiWaitTool: ToolDefinition = {
 
     while (Date.now() < deadline) {
       attempts++;
-      const snap = await captureLiveSnapshot({ app, maxDepth: 8, maxNodes: 300 });
+      const snap = await captureLiveSnapshot({ app, maxDepth: 8, maxNodes: 300, remember: false });
       if (snap.ok) {
         const matches = filterSnapshot(snap.flat, { query });
         if (matches.length > 0) {
+          rememberSnapshot(snap.flat, snap.app);
           return ok(
             `Found ${matches.length} element(s) matching "${query}" in "${snap.app}" after ${attempts} check(s):\n` +
               formatSnapshot(matches, 20),

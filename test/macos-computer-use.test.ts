@@ -81,12 +81,35 @@ describe("macOS Computer Use helpers", () => {
     expect(byVal.map((n) => n.name)).toEqual(["Address"]);
   });
 
-  test("parsePointOrElement resolves element centers and raw x,y coords", () => {
+  test("parsePointOrElement resolves element centers (incl. negative multi-monitor coords) and raw x,y coords", () => {
     const flat = flattenSnapshot(sampleTree);
     rememberSnapshot(flat, "Safari");
     expect(parsePointOrElement("e2")).toEqual({ x: 400, y: 55 });
     expect(parsePointOrElement("123, 456")).toEqual({ x: 123, y: 456 });
     expect(parsePointOrElement("e999")).toBeNull();
+
+    // Negative X/Y on a left/top secondary display must still resolve
+    rememberSnapshot([
+      {
+        id: "e1",
+        i: 1,
+        depth: 0,
+        clickable: true,
+        role: "button",
+        name: "LeftScreenBtn",
+        x: -1200,
+        y: -200,
+        w: 100,
+        h: 40,
+        path: "pid:1/w:0/0",
+        kids: [],
+      },
+    ]);
+    expect(parsePointOrElement("e1")).toEqual({ x: -1150, y: -180 });
+  });
+
+  test("ui_wait requires write permission like ui_snapshot", () => {
+    expect(uiWaitTool.permission).toBe("write");
   });
 
   test("ToolManager registers all macOS computer use and memory tools", () => {
