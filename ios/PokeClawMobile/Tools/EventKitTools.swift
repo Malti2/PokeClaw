@@ -135,7 +135,11 @@ enum EventKitTools {
                     }
 
                     let targetEvent: EKEvent?
-                    if let occurrenceStart = parseDate(args["startIso"] as? String) {
+                    let rawStart = (args["startIso"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if !rawStart.isEmpty {
+                        guard let occurrenceStart = parseDate(rawStart) else {
+                            return .error("Invalid ISO-8601 startIso \"\(rawStart)\".")
+                        }
                         let pred = store.predicateForEvents(
                             withStart: occurrenceStart.addingTimeInterval(-60),
                             end: occurrenceStart.addingTimeInterval(60),
