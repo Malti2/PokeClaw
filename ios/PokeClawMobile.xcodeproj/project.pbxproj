@@ -1,0 +1,591 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		009FAC3C981F1E892A0CA7C1 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9529D8E4C3C28EE65DB0531F /* ChatView.swift */; };
+		07072E044F8930EBD787D4F6 /* DeviceSystemTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5617C7384A093D58AD2DF76 /* DeviceSystemTools.swift */; };
+		0D3E587EF93AA9FA2CEF9685 /* PokeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 766E61EB3A505E3F3330E6DD /* PokeAuth.swift */; };
+		0F01ABB2960B2C7BA66353A4 /* PokeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F10D668CFC32B0CBAD3FC0 /* PokeClient.swift */; };
+		1599341CE5FDDB75E90F4940 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BB59AB573566533930FEEC /* WorkspaceView.swift */; };
+		2350180F0741B706D360C5D9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C95507F753D3BD01CDCFA906 /* Assets.xcassets */; };
+		37C6B17FA2789090B00E1A44 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D465085E4D5BE31F1753BF /* KeychainStore.swift */; };
+		3EE54BCB356E57EEA32A80DC /* SettingsDoctorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C251CFF35558D7EAE0B720 /* SettingsDoctorView.swift */; };
+		40747259274897B021468841 /* BrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF2F49958771F71759D4A56 /* BrowserView.swift */; };
+		43180B84ADD73D69E6F07DF9 /* PokeClawMobileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235BEE07586BA9BE3A047BC5 /* PokeClawMobileTests.swift */; };
+		539B9134C4A995E4BA48D29D /* PokeClawMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5921996E8855B886944CAA0 /* PokeClawMobileApp.swift */; };
+		564064DB90FF74B870BEF273 /* ToolCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9674F1E34D802FB991DF526E /* ToolCardView.swift */; };
+		5DB5E1B0302D13CE65CAB43A /* EventKitTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672481DDFEB2D98A8D26469E /* EventKitTools.swift */; };
+		5F61C75D8FA8EA41AFA2EEB9 /* PokeTunnelService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F70C3F41DB3DA2F594A35C /* PokeTunnelService.swift */; };
+		676156C896FFE3373BC6653A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803D183B55C56E0AA83C05B2 /* RootView.swift */; };
+		6DB54BD0AD2336EC8037A96C /* SpeechInputService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31DCEE1FAEAE7A566D2C7C46 /* SpeechInputService.swift */; };
+		71A7F39419CBDDB76A4FB008 /* ContactsTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 623F4A54F8388AB9504F7341 /* ContactsTools.swift */; };
+		82B7B0860F7495D321D7A67E /* HealthTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4544BC06A0DE51ED699B650F /* HealthTools.swift */; };
+		9396D8617A2F877BFAA8FFB3 /* ShortcutsAppsTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE764F40DA14A3F94D01AC9D /* ShortcutsAppsTools.swift */; };
+		A8B232794806635C0428BD6B /* AppController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2356D827FEBEE93D37F9E1BC /* AppController.swift */; };
+		A8C9E7D82DA20A08AD2E2C2F /* HTTPStreamParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04182C786CC17BD7AACEE515 /* HTTPStreamParser.swift */; };
+		B390E5CD1AD5BC7909342902 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A077652869A7C4C0940007 /* MCPServer.swift */; };
+		B9AE19A0C5E6459FD6BC9505 /* HomeBluetoothTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = E54CE37BC80EA205A7408F85 /* HomeBluetoothTools.swift */; };
+		BA72AC2E40ADA14C6D82105A /* PokeClawIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A6C28216C3551DA656427D5 /* PokeClawIntents.swift */; };
+		BBD213C5B1F42AC8555BEAEE /* MobileWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FC5B0C1723C338B0984FB9F /* MobileWorkspace.swift */; };
+		BCC24FB416B69C33A164F0E6 /* LocationMapsTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C402E4F1F440A5D7EED2D332 /* LocationMapsTools.swift */; };
+		BF4BBDEFA2DF40F23FCE5F39 /* PhotosVisionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = B668B9FDC7F837D6ACEEEC93 /* PhotosVisionTools.swift */; };
+		C840C399344BCFF8C6FFD2E8 /* OnboardingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E46F1EDFA12DFC252AA37A /* OnboardingSheet.swift */; };
+		DF82AFD5BBABEC2B0BD16611 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94531BE0450B12BF43D33589 /* Models.swift */; };
+		E6549881702444950C1CED81 /* BrowserController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8B76197DDC82E612F9A5471 /* BrowserController.swift */; };
+		E69270202F6ADB21C2B6EA07 /* ToolRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7052A82099985182CFFE887B /* ToolRegistry.swift */; };
+		FA616FBCF3B2915EDB054455 /* YamuxSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C06188AB0FCBE89F9A5883 /* YamuxSession.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A32AC4931EB80739FE953A81 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 347A05E5F83E4066A937CDE7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D93382726E583300710E72EE;
+			remoteInfo = PokeClawMobile;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		04182C786CC17BD7AACEE515 /* HTTPStreamParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPStreamParser.swift; sourceTree = "<group>"; };
+		2356D827FEBEE93D37F9E1BC /* AppController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppController.swift; sourceTree = "<group>"; };
+		235BEE07586BA9BE3A047BC5 /* PokeClawMobileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeClawMobileTests.swift; sourceTree = "<group>"; };
+		31DCEE1FAEAE7A566D2C7C46 /* SpeechInputService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechInputService.swift; sourceTree = "<group>"; };
+		34C251CFF35558D7EAE0B720 /* SettingsDoctorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDoctorView.swift; sourceTree = "<group>"; };
+		42E46F1EDFA12DFC252AA37A /* OnboardingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingSheet.swift; sourceTree = "<group>"; };
+		4544BC06A0DE51ED699B650F /* HealthTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTools.swift; sourceTree = "<group>"; };
+		623F4A54F8388AB9504F7341 /* ContactsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsTools.swift; sourceTree = "<group>"; };
+		672481DDFEB2D98A8D26469E /* EventKitTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventKitTools.swift; sourceTree = "<group>"; };
+		7052A82099985182CFFE887B /* ToolRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolRegistry.swift; sourceTree = "<group>"; };
+		70D465085E4D5BE31F1753BF /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		766E61EB3A505E3F3330E6DD /* PokeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeAuth.swift; sourceTree = "<group>"; };
+		803D183B55C56E0AA83C05B2 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		8FC5B0C1723C338B0984FB9F /* MobileWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileWorkspace.swift; sourceTree = "<group>"; };
+		94531BE0450B12BF43D33589 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		9529D8E4C3C28EE65DB0531F /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		9674F1E34D802FB991DF526E /* ToolCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCardView.swift; sourceTree = "<group>"; };
+		99A077652869A7C4C0940007 /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
+		9A6C28216C3551DA656427D5 /* PokeClawIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeClawIntents.swift; sourceTree = "<group>"; };
+		A8B76197DDC82E612F9A5471 /* BrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserController.swift; sourceTree = "<group>"; };
+		B668B9FDC7F837D6ACEEEC93 /* PhotosVisionTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosVisionTools.swift; sourceTree = "<group>"; };
+		BE764F40DA14A3F94D01AC9D /* ShortcutsAppsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsAppsTools.swift; sourceTree = "<group>"; };
+		C1717C87CDECCE59FA013A00 /* PokeClawMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PokeClawMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C402E4F1F440A5D7EED2D332 /* LocationMapsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationMapsTools.swift; sourceTree = "<group>"; };
+		C95507F753D3BD01CDCFA906 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D4F70C3F41DB3DA2F594A35C /* PokeTunnelService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeTunnelService.swift; sourceTree = "<group>"; };
+		D5921996E8855B886944CAA0 /* PokeClawMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeClawMobileApp.swift; sourceTree = "<group>"; };
+		DB04234EEE9D3BEA59128BDE /* PokeClawMobileTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PokeClawMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DFF2F49958771F71759D4A56 /* BrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserView.swift; sourceTree = "<group>"; };
+		E54CE37BC80EA205A7408F85 /* HomeBluetoothTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeBluetoothTools.swift; sourceTree = "<group>"; };
+		E9BB59AB573566533930FEEC /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		F1C06188AB0FCBE89F9A5883 /* YamuxSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YamuxSession.swift; sourceTree = "<group>"; };
+		F3F10D668CFC32B0CBAD3FC0 /* PokeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokeClient.swift; sourceTree = "<group>"; };
+		F5617C7384A093D58AD2DF76 /* DeviceSystemTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSystemTools.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0584F8CE1AE7420301B2757F /* Poke */ = {
+			isa = PBXGroup;
+			children = (
+				04182C786CC17BD7AACEE515 /* HTTPStreamParser.swift */,
+				70D465085E4D5BE31F1753BF /* KeychainStore.swift */,
+				99A077652869A7C4C0940007 /* MCPServer.swift */,
+				766E61EB3A505E3F3330E6DD /* PokeAuth.swift */,
+				F3F10D668CFC32B0CBAD3FC0 /* PokeClient.swift */,
+				D4F70C3F41DB3DA2F594A35C /* PokeTunnelService.swift */,
+				F1C06188AB0FCBE89F9A5883 /* YamuxSession.swift */,
+			);
+			path = Poke;
+			sourceTree = "<group>";
+		};
+		136BC4AD5B5B12178C72AD80 /* PokeClawMobile */ = {
+			isa = PBXGroup;
+			children = (
+				C95507F753D3BD01CDCFA906 /* Assets.xcassets */,
+				D5921996E8855B886944CAA0 /* PokeClawMobileApp.swift */,
+				B6962BD48FDE90E9DC8C1CB3 /* Intents */,
+				49B2F5DF51F600603BE97D95 /* Models */,
+				0584F8CE1AE7420301B2757F /* Poke */,
+				3F338B27397C94C815A893D8 /* Services */,
+				1A3EBA4D7ADE5C0D6FD5AE45 /* Tools */,
+				CE9858BB96342BF293D5DE01 /* Views */,
+				7EE44D8BA63018EB018FB6AA /* Workspace */,
+			);
+			path = PokeClawMobile;
+			sourceTree = "<group>";
+		};
+		1A3EBA4D7ADE5C0D6FD5AE45 /* Tools */ = {
+			isa = PBXGroup;
+			children = (
+				A8B76197DDC82E612F9A5471 /* BrowserController.swift */,
+				623F4A54F8388AB9504F7341 /* ContactsTools.swift */,
+				F5617C7384A093D58AD2DF76 /* DeviceSystemTools.swift */,
+				672481DDFEB2D98A8D26469E /* EventKitTools.swift */,
+				4544BC06A0DE51ED699B650F /* HealthTools.swift */,
+				E54CE37BC80EA205A7408F85 /* HomeBluetoothTools.swift */,
+				C402E4F1F440A5D7EED2D332 /* LocationMapsTools.swift */,
+				B668B9FDC7F837D6ACEEEC93 /* PhotosVisionTools.swift */,
+				BE764F40DA14A3F94D01AC9D /* ShortcutsAppsTools.swift */,
+				7052A82099985182CFFE887B /* ToolRegistry.swift */,
+			);
+			path = Tools;
+			sourceTree = "<group>";
+		};
+		3098D780DFD7215E10B72366 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C1717C87CDECCE59FA013A00 /* PokeClawMobile.app */,
+				DB04234EEE9D3BEA59128BDE /* PokeClawMobileTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3F338B27397C94C815A893D8 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				2356D827FEBEE93D37F9E1BC /* AppController.swift */,
+				31DCEE1FAEAE7A566D2C7C46 /* SpeechInputService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		49B2F5DF51F600603BE97D95 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				94531BE0450B12BF43D33589 /* Models.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		7EE44D8BA63018EB018FB6AA /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				8FC5B0C1723C338B0984FB9F /* MobileWorkspace.swift */,
+			);
+			path = Workspace;
+			sourceTree = "<group>";
+		};
+		884325E36A53F8E04E310715 = {
+			isa = PBXGroup;
+			children = (
+				136BC4AD5B5B12178C72AD80 /* PokeClawMobile */,
+				ED0E433EDDC2AF76105D9559 /* PokeClawMobileTests */,
+				3098D780DFD7215E10B72366 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B6962BD48FDE90E9DC8C1CB3 /* Intents */ = {
+			isa = PBXGroup;
+			children = (
+				9A6C28216C3551DA656427D5 /* PokeClawIntents.swift */,
+			);
+			path = Intents;
+			sourceTree = "<group>";
+		};
+		CE9858BB96342BF293D5DE01 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				DFF2F49958771F71759D4A56 /* BrowserView.swift */,
+				9529D8E4C3C28EE65DB0531F /* ChatView.swift */,
+				42E46F1EDFA12DFC252AA37A /* OnboardingSheet.swift */,
+				803D183B55C56E0AA83C05B2 /* RootView.swift */,
+				34C251CFF35558D7EAE0B720 /* SettingsDoctorView.swift */,
+				9674F1E34D802FB991DF526E /* ToolCardView.swift */,
+				E9BB59AB573566533930FEEC /* WorkspaceView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		ED0E433EDDC2AF76105D9559 /* PokeClawMobileTests */ = {
+			isa = PBXGroup;
+			children = (
+				235BEE07586BA9BE3A047BC5 /* PokeClawMobileTests.swift */,
+			);
+			path = PokeClawMobileTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6BF8466D557B7F718F667754 /* PokeClawMobileTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A613A758C4B24623031B674C /* Build configuration list for PBXNativeTarget "PokeClawMobileTests" */;
+			buildPhases = (
+				76051B704541844E9212BCCF /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8D8582740F70216907EF8FD8 /* PBXTargetDependency */,
+			);
+			name = PokeClawMobileTests;
+			packageProductDependencies = (
+			);
+			productName = PokeClawMobileTests;
+			productReference = DB04234EEE9D3BEA59128BDE /* PokeClawMobileTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D93382726E583300710E72EE /* PokeClawMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37AEE22F27F00FEE3805A080 /* Build configuration list for PBXNativeTarget "PokeClawMobile" */;
+			buildPhases = (
+				3C5130ACA22AA3CB745AC8AC /* Sources */,
+				45B637318266C44ABC4A729E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PokeClawMobile;
+			packageProductDependencies = (
+			);
+			productName = PokeClawMobile;
+			productReference = C1717C87CDECCE59FA013A00 /* PokeClawMobile.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		347A05E5F83E4066A937CDE7 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					D93382726E583300710E72EE = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 18E259A4637EF46E9EEC1F2B /* Build configuration list for PBXProject "PokeClawMobile" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 884325E36A53F8E04E310715;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3098D780DFD7215E10B72366 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D93382726E583300710E72EE /* PokeClawMobile */,
+				6BF8466D557B7F718F667754 /* PokeClawMobileTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		45B637318266C44ABC4A729E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2350180F0741B706D360C5D9 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3C5130ACA22AA3CB745AC8AC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A8B232794806635C0428BD6B /* AppController.swift in Sources */,
+				E6549881702444950C1CED81 /* BrowserController.swift in Sources */,
+				40747259274897B021468841 /* BrowserView.swift in Sources */,
+				009FAC3C981F1E892A0CA7C1 /* ChatView.swift in Sources */,
+				71A7F39419CBDDB76A4FB008 /* ContactsTools.swift in Sources */,
+				07072E044F8930EBD787D4F6 /* DeviceSystemTools.swift in Sources */,
+				5DB5E1B0302D13CE65CAB43A /* EventKitTools.swift in Sources */,
+				A8C9E7D82DA20A08AD2E2C2F /* HTTPStreamParser.swift in Sources */,
+				82B7B0860F7495D321D7A67E /* HealthTools.swift in Sources */,
+				B9AE19A0C5E6459FD6BC9505 /* HomeBluetoothTools.swift in Sources */,
+				37C6B17FA2789090B00E1A44 /* KeychainStore.swift in Sources */,
+				BCC24FB416B69C33A164F0E6 /* LocationMapsTools.swift in Sources */,
+				B390E5CD1AD5BC7909342902 /* MCPServer.swift in Sources */,
+				BBD213C5B1F42AC8555BEAEE /* MobileWorkspace.swift in Sources */,
+				DF82AFD5BBABEC2B0BD16611 /* Models.swift in Sources */,
+				C840C399344BCFF8C6FFD2E8 /* OnboardingSheet.swift in Sources */,
+				BF4BBDEFA2DF40F23FCE5F39 /* PhotosVisionTools.swift in Sources */,
+				0D3E587EF93AA9FA2CEF9685 /* PokeAuth.swift in Sources */,
+				BA72AC2E40ADA14C6D82105A /* PokeClawIntents.swift in Sources */,
+				539B9134C4A995E4BA48D29D /* PokeClawMobileApp.swift in Sources */,
+				0F01ABB2960B2C7BA66353A4 /* PokeClient.swift in Sources */,
+				5F61C75D8FA8EA41AFA2EEB9 /* PokeTunnelService.swift in Sources */,
+				676156C896FFE3373BC6653A /* RootView.swift in Sources */,
+				3EE54BCB356E57EEA32A80DC /* SettingsDoctorView.swift in Sources */,
+				9396D8617A2F877BFAA8FFB3 /* ShortcutsAppsTools.swift in Sources */,
+				6DB54BD0AD2336EC8037A96C /* SpeechInputService.swift in Sources */,
+				564064DB90FF74B870BEF273 /* ToolCardView.swift in Sources */,
+				E69270202F6ADB21C2B6EA07 /* ToolRegistry.swift in Sources */,
+				1599341CE5FDDB75E90F4940 /* WorkspaceView.swift in Sources */,
+				FA616FBCF3B2915EDB054455 /* YamuxSession.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		76051B704541844E9212BCCF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				43180B84ADD73D69E6F07DF9 /* PokeClawMobileTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8D8582740F70216907EF8FD8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D93382726E583300710E72EE /* PokeClawMobile */;
+			targetProxy = A32AC4931EB80739FE953A81 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2FBA4D62E7462A03A194CA20 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pokeclaw.mobile.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PokeClaw Mobile.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PokeClaw Mobile";
+			};
+			name = Debug;
+		};
+		7D867AF0EFDBE2A3254DDD19 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PokeClawMobile/PokeClawMobile.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = PokeClawMobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pokeclaw.mobile;
+				PRODUCT_MODULE_NAME = PokeClawMobile;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8DA34521BCF6F1E3601D88CA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "PokeClaw Mobile";
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A2870273914A0AEC6D0783AB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "PokeClaw Mobile";
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DE94C941BC50898AB1B10DCE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PokeClawMobile/PokeClawMobile.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = PokeClawMobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pokeclaw.mobile;
+				PRODUCT_MODULE_NAME = PokeClawMobile;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA5769A7575396F81B4C49D8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pokeclaw.mobile.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PokeClaw Mobile.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PokeClaw Mobile";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		18E259A4637EF46E9EEC1F2B /* Build configuration list for PBXProject "PokeClawMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A2870273914A0AEC6D0783AB /* Debug */,
+				8DA34521BCF6F1E3601D88CA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		37AEE22F27F00FEE3805A080 /* Build configuration list for PBXNativeTarget "PokeClawMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE94C941BC50898AB1B10DCE /* Debug */,
+				7D867AF0EFDBE2A3254DDD19 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A613A758C4B24623031B674C /* Build configuration list for PBXNativeTarget "PokeClawMobileTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2FBA4D62E7462A03A194CA20 /* Debug */,
+				FA5769A7575396F81B4C49D8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 347A05E5F83E4066A937CDE7 /* Project object */;
+}

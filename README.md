@@ -70,9 +70,23 @@ CLI: `pokeclaw doctor`, `pokeclaw status`, `pokeclaw tunnel`, `pokeclaw setup`, 
 
 `POST /inbound/api-message` (V2 API key) delivers your message to Poke; the answer comes back asynchronously as a `reply_to_terminal` tool call through the reverse tunnel (`PokeTunnel` + local MCP server). Tools sync every 30s; the tunnel auto-reconnects with backoff.
 
+## PokeClaw Mobile (iOS)
+
+Native SwiftUI iOS app in `ios/` — **100% powered by Poke**, with no Mac relay required:
+
+- **Native Poke Protocol in Swift** — OAuth2 Device Flow (`poke login`), Yamux-over-WebSocket reverse tunnel (`PokeTunnel`), stateless MCP JSON-RPC 2.0 server, and Poke V2 Inbound API (`reply_to_mobile`).
+- **Full iPhone Control (33+ MCP tools)** — Calendar & Reminders (`EventKit`), Contacts, Apple Health (read & log nutrition/water/weight), GPS Location & Apple Maps (`CoreLocation`/`MapKit`), HomeKit (accessories & scenes), Bluetooth BLE scan, Photos & on-device Vision OCR, Clipboard, local Notifications/Timers, Device controls (battery, storage, screen brightness, flashlight, haptics, TTS), built-in `WKWebView` Browser Automation (`ios_browser_open`/`snapshot`/`eval`), App deep-links (`ios_open_url`), and **Apple Shortcuts (`ios_run_shortcut`)** for system-wide iOS automation.
+- **Mobile UX** — native chat with live Tool Cards, Voice Dictation, Photo attachment with on-device Vision OCR, granular Permission Modes (`Ask`/`Auto`/`Read-only`) + per-category capability toggles, local PokeClaw Mobile Workspace (`MACHINE.md`, `POKECLAW.md`, `MEMORY.md`, `memory/`), iOS Permissions Doctor, and Siri / Action Button `AppIntents`.
+
+```sh
+open ios/PokeClawMobile.xcodeproj
+# or regenerate the Xcode project from ios/project.yml:
+cd ios && xcodegen generate
+```
+
 ## Dev
 
 ```sh
-bun test        # 41 tests
+bun test        # 54 tests
 bun run typecheck
 ```
