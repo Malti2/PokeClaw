@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { hostname, platform, arch, homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 export const DEFAULT_POKECLAW_MD = `# PokeClaw Local Playbook
 
@@ -65,19 +65,57 @@ export function ensureWorkspace(workspaceDir: string): void {
   }
 }
 
-/** Resolve a relative workspace path safely (blocks path traversal). */
+function isInsideRoot(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/**
+ * Resolve a relative workspace path safely:
+ * - Works on both POSIX and Windows (uses path.relative instead of "/")
+ * - Blocks ".." traversal and symlinks that point outside the workspace
+ */
 export function resolveWorkspacePath(workspaceDir: string, relPath: string): string | null {
-  const clean = relPath.trim().replace(/^\/+/, "");
-  if (!clean || clean.includes("..")) return null;
+  const clean = relPath.trim().replace(/^[/\\]+/, "");
+  if (!clean) return null;
   const root = resolve(workspaceDir);
   const full = resolve(root, clean);
-  if (full !== root && !full.startsWith(root + "/")) return null;
+  if (!isInsideRoot(root, full)) return null;
+
+  // Verify realpath containment for the workspace root and the deepest existing ancestor
+  // (plus the target itself if it already exists) so symlinks cannot escape the workspace.
+  try {
+    const realRoot = existsSync(root) ? realpathSync(root) : root;
+    if (existsSync(full)) {
+      const realFull = realpathSync(full);
+      if (!isInsideRoot(realRoot, realFull)) return null;
+    } else {
+      let cur = dirname(full);
+      while (cur && cur !== dirname(cur) && !existsSync(cur)) {
+        cur = dirname(cur);
+      }
+      if (existsSync(cur)) {
+        const realAncestor = realpathSync(cur);
+        if (!isInsideRoot(realRoot, realAncestor)) return null;
+      }
+    }
+  } catch {
+    return null;
+  }
+
   return full;
 }
 
 /** List all markdown files in the workspace root and memory/ subdirectory. */
 export function listWorkspaceFiles(workspaceDir: string): string[] {
   const out: string[] = [];
+  if (!existsSync(workspaceDir)) return out;
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(workspaceDir);
+  } catch {
+    return out;
+  }
   const walk = (dir: string, depth: number) => {
     if (depth > 2 || !existsSync(dir)) return;
     let entries: string[];
@@ -89,14 +127,16 @@ export function listWorkspaceFiles(workspaceDir: string): string[] {
     for (const entry of entries) {
       const full = join(dir, entry);
       try {
-        const st = statSync(full);
+        const realFull = realpathSync(full);
+        if (!isInsideRoot(realRoot, realFull)) continue;
+        const st = statSync(realFull);
         if (st.isDirectory()) {
           walk(full, depth + 1);
         } else if (entry.endsWith(".md")) {
           out.push(relative(workspaceDir, full).replace(/\\/g, "/"));
         }
       } catch {
-        // skip unreadable
+        // skip unreadable or broken symlinks
       }
     }
   };

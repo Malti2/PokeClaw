@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -36,16 +36,26 @@ describe("PokeClaw local workspace", () => {
     }
   });
 
-  test("resolveWorkspacePath blocks path traversal", () => {
+  test("resolveWorkspacePath blocks path traversal and symlinks escaping workspace", () => {
     const dir = makeTempWs();
+    const outside = makeTempWs();
     try {
+      const secretFile = join(outside, "secret.md");
+      writeFileSync(secretFile, "top secret");
+      symlinkSync(secretFile, join(dir, "leak.md"));
+      symlinkSync(outside, join(dir, "escape-dir"));
+
       expect(resolveWorkspacePath(dir, "MEMORY.md")).toBe(join(dir, "MEMORY.md"));
       expect(resolveWorkspacePath(dir, "memory/2026-12-15.md")).toBe(join(dir, "memory", "2026-12-15.md"));
       expect(resolveWorkspacePath(dir, "../secret.md")).toBeNull();
       expect(resolveWorkspacePath(dir, "memory/../../etc/passwd")).toBeNull();
       expect(resolveWorkspacePath(dir, "")).toBeNull();
+      expect(resolveWorkspacePath(dir, "leak.md")).toBeNull();
+      expect(resolveWorkspacePath(dir, "escape-dir/new.md")).toBeNull();
+      expect(listWorkspaceFiles(dir)).not.toContain("leak.md");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 
