@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>PokeClaw Mobile</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -11,12 +13,91 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>PokeClaw Mobile</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>AccentColor</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.pokeclaw.mobile</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pokeclaw</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>shortcuts</string>
+		<string>maps</string>
+		<string>tel</string>
+		<string>sms</string>
+		<string>mailto</string>
+		<string>facetime</string>
+		<string>whatsapp</string>
+		<string>spotify</string>
+		<string>calshow</string>
+		<string>x-apple-reminderkit</string>
+	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke read and create calendar events on your iPhone when you ask.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke read, create, and manage calendar events on your iPhone when you ask.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke read, create, and complete Apple Reminders on your iPhone.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke read, create, and complete Apple Reminders on your iPhone.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke search and create contacts on your iPhone when you ask.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke read your Apple Health metrics (steps, heart rate, sleep, workouts) when requested.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke log nutrition, water, weight, or workouts to Apple Health when you ask.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PokeClaw Mobile uses your location so Poke can find nearby places and give local context.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PokeClaw Mobile lets you share photos with Poke and run on-device Vision OCR on screenshots or photos.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>PokeClaw Mobile uses the camera so you can snap photos for Poke or toggle the flashlight.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke inspect and control your HomeKit accessories and scenes.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>PokeClaw Mobile lets Poke scan nearby Bluetooth devices when you ask.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>PokeClaw Mobile uses speech recognition for voice input in chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>PokeClaw Mobile uses the microphone for voice dictation in chat.</string>
 </dict>
 </plist>
