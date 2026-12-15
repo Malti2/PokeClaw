@@ -131,7 +131,7 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
   const installRes = runSync(["bun", "install", "--silent"], repoDir, 60_000);
   if (!installRes.ok) {
     if (fromFullSha) {
-      runSync(["git", "reset", "--hard", fromFullSha], repoDir, 5000);
+      runSync(["git", "reset", "--merge", fromFullSha], repoDir, 5000);
     }
     return {
       ok: false,
