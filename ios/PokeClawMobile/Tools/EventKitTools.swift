@@ -116,26 +116,49 @@ enum EventKitTools {
             ToolDefinition(
                 name: "ios_calendar_delete",
                 category: .calendarReminders,
-                description: "Delete a Calendar event by its event ID (from ios_calendar_list).",
+                description: "Delete a Calendar event by its eventId (from ios_calendar_list). For recurring events, pass startIso to delete the exact occurrence.",
                 permission: .write,
                 inputSchema: [
                     "type": "object",
                     "required": ["eventId"],
                     "properties": [
                         "eventId": ["type": "string", "description": "EKEvent eventIdentifier."],
+                        "startIso": ["type": "string", "description": "ISO-8601 start time of the specific occurrence (required for recurring events)."],
                     ],
                 ],
                 handler: { args in
                     guard await requestCalendarAccess() else {
                         return .error("Calendar access not granted.")
                     }
-                    guard let id = args["eventId"] as? String,
-                          let event = store.event(withIdentifier: id) else {
-                        return .error("Event not found for eventId.")
+                    guard let id = args["eventId"] as? String, !id.isEmpty else {
+                        return .error("eventId is required.")
+                    }
+
+                    let targetEvent: EKEvent?
+                    if let occurrenceStart = parseDate(args["startIso"] as? String) {
+                        let pred = store.predicateForEvents(
+                            withStart: occurrenceStart.addingTimeInterval(-60),
+                            end: occurrenceStart.addingTimeInterval(60),
+                            calendars: nil
+                        )
+                        targetEvent = store.events(matching: pred).first(where: {
+                            $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(occurrenceStart)) < 60
+                        })
+                    } else if let direct = store.event(withIdentifier: id) {
+                        if direct.hasRecurrenceRules {
+                            return .error("This is a recurring event; pass startIso (from ios_calendar_list) to delete the exact occurrence.")
+                        }
+                        targetEvent = direct
+                    } else {
+                        targetEvent = nil
+                    }
+
+                    guard let event = targetEvent else {
+                        return .error("Event occurrence not found for eventId.")
                     }
                     do {
                         try store.remove(event, span: .thisEvent)
-                        return .ok("Deleted event \"\(event.title ?? id)\".")
+                        return .ok("Deleted event \"\(event.title ?? id)\" (\(formatDate(event.startDate))).")
                     } catch {
                         return .error("Failed to delete event: \(error.localizedDescription)")
                     }

@@ -7,6 +7,7 @@ struct WorkspaceView: View {
     @State private var editorText = ""
     @State private var newFileName = ""
     @State private var showNewFileAlert = false
+    @State private var duplicateFileError: String?
 
     var body: some View {
         NavigationStack {
@@ -38,12 +39,24 @@ struct WorkspaceView: View {
                     let clean = newFileName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let path = clean.hasSuffix(".md") ? clean : "\(clean).md"
                     if !clean.isEmpty {
-                        workspace.writeFile(path, content: "# \(clean)\n\n")
-                        files = workspace.listFiles()
+                        if workspace.readFile(path) != nil {
+                            duplicateFileError = "\"\(path)\" already exists. Open it from the list to edit."
+                        } else {
+                            workspace.writeFile(path, content: "# \(clean)\n\n")
+                            files = workspace.listFiles()
+                        }
                         newFileName = ""
                     }
                 }
                 Button("Cancel", role: .cancel) { newFileName = "" }
+            }
+            .alert("File Already Exists", isPresented: Binding(
+                get: { duplicateFileError != nil },
+                set: { if !$0 { duplicateFileError = nil } }
+            )) {
+                Button("OK", role: .cancel) { duplicateFileError = nil }
+            } message: {
+                Text(duplicateFileError ?? "")
             }
         }
     }

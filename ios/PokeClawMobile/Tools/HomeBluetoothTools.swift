@@ -158,20 +158,35 @@ enum HomeBluetoothTools {
                     for home in homes {
                         if let acc = home.accessories.first(where: { $0.name.lowercased().contains(targetName) }) {
                             var updated: [String] = []
+                            var errors: [String] = []
                             for service in acc.services {
                                 for char in service.characteristics {
                                     if let pwr = args["power"] as? Bool, char.characteristicType == HMCharacteristicTypePowerState {
-                                        try? await char.writeValue(pwr)
-                                        updated.append("power=\(pwr)")
+                                        do {
+                                            try await char.writeValue(pwr)
+                                            updated.append("power=\(pwr)")
+                                        } catch {
+                                            errors.append("power: \(error.localizedDescription)")
+                                        }
                                     }
                                     if let br = args["brightness"] as? Int, char.characteristicType == HMCharacteristicTypeBrightness {
-                                        try? await char.writeValue(max(0, min(100, br)))
-                                        updated.append("brightness=\(br)%")
+                                        do {
+                                            try await char.writeValue(max(0, min(100, br)))
+                                            updated.append("brightness=\(br)%")
+                                        } catch {
+                                            errors.append("brightness: \(error.localizedDescription)")
+                                        }
                                     }
                                 }
                             }
+                            if !errors.isEmpty && updated.isEmpty {
+                                return .error("Failed to update \"\(acc.name)\": \(errors.joined(separator: "; "))")
+                            }
                             if updated.isEmpty {
-                                return .error("Found \"\(acc.name)\" but no matching power/brightness characteristic was updated.")
+                                return .error("Found \"\(acc.name)\" but no matching power/brightness characteristic was found.")
+                            }
+                            if !errors.isEmpty {
+                                return .error("Partially updated \"\(acc.name)\" (\(updated.joined(separator: ", "))) with errors: \(errors.joined(separator: "; "))")
                             }
                             return .ok("Updated \"\(acc.name)\": \(updated.joined(separator: ", ")).")
                         }
