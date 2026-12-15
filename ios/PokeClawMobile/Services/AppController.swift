@@ -33,7 +33,8 @@ final class AppController: ObservableObject {
     private let pokeClient = PokeClient()
     private var tunnelService: PokeTunnelService!
     private var sessionAllowedTools: Set<String> = []
-    private var pendingReplyContinuation: CheckedContinuation<String, Never>?
+    private var pendingReplyContinuation: CheckedContinuation<String?, Never>?
+    private var replyTimeoutTask: Task<Void, Never>?
     private var activeAssistantMessageID: UUID?
     private var authTask: Task<Void, Never>?
 
@@ -251,9 +252,10 @@ final class AppController: ObservableObject {
         messages.append(placeholder)
         isWaitingForPoke = true
 
+        let wsNote = registry.isCategoryEnabled(.workspace) ? workspace.contextNote() : nil
         let fullPayload = PokeClient.buildMobileAgentMessage(
             prompt: trimmed,
-            workspaceNote: workspace.contextNote(),
+            workspaceNote: wsNote,
             attachmentContext: attachmentContext
         )
 
@@ -267,21 +269,19 @@ final class AppController: ObservableObject {
         }
 
         // Wait for Poke to call `reply_to_mobile` over the tunnel (up to 3 minutes).
-        let reply = await withTaskGroup(of: String?.self) { group in
-            group.addTask { @MainActor in
-                await withCheckedContinuation { cont in
-                    self.pendingReplyContinuation = cont
-                }
-            }
-            group.addTask {
+        // The timeout task resumes the continuation with nil so the chat never deadlocks.
+        let reply: String? = await withCheckedContinuation { cont in
+            self.pendingReplyContinuation = cont
+            self.replyTimeoutTask?.cancel()
+            self.replyTimeoutTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 180_000_000_000)
-                return nil
+                guard !Task.isCancelled, let self, let pending = self.pendingReplyContinuation else { return }
+                self.pendingReplyContinuation = nil
+                pending.resume(returning: nil)
             }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
         }
-
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = nil
         pendingReplyContinuation = nil
         isWaitingForPoke = false
         if let reply {
@@ -302,6 +302,8 @@ final class AppController: ObservableObject {
     // MARK: - Internal Helpers
 
     private func deliverPokeReply(_ text: String) {
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = nil
         if let cont = pendingReplyContinuation {
             pendingReplyContinuation = nil
             cont.resume(returning: text)
@@ -350,12 +352,16 @@ final class AppController: ObservableObject {
         case .auto: return .allow
         case .ask:
             if sessionAllowedTools.contains(tool.name) { return .allow }
+            let fullArgs = Self.formatFullArgs(args)
             let decision = await withCheckedContinuation { cont in
+                var resolved = false
                 self.pendingPermission = PendingPermissionRequest(
                     toolName: tool.name,
                     toolDescription: tool.description,
-                    argsSummary: PokeTunnelService.summarizeArgs(args),
+                    argsSummary: fullArgs,
                     resolve: { dec in
+                        guard !resolved else { return }
+                        resolved = true
                         self.pendingPermission = nil
                         cont.resume(returning: dec)
                     }
@@ -367,5 +373,15 @@ final class AppController: ObservableObject {
             }
             return decision
         }
+    }
+
+    private static func formatFullArgs(_ args: [String: Any]) -> String {
+        guard !args.isEmpty else { return "" }
+        if JSONSerialization.isValidJSONObject(args),
+           let data = try? JSONSerialization.data(withJSONObject: args, options: [.prettyPrinted, .sortedKeys]),
+           let str = String(data: data, encoding: .utf8) {
+            return str
+        }
+        return args.keys.sorted().map { "\($0): \(args[$0] ?? "")" }.joined(separator: "\n")
     }
 }

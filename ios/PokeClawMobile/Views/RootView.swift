@@ -36,7 +36,8 @@ struct RootView: View {
         }
         .sheet(item: $controller.pendingPermission) { req in
             PermissionApprovalSheet(request: req)
-                .presentationDetents([.medium])
+                .interactiveDismissDisabled(true)
+                .presentationDetents([.medium, .large])
         }
     }
 }
@@ -64,12 +65,16 @@ struct PermissionApprovalSheet: View {
                     .font(.callout)
 
                 if !request.argsSummary.isEmpty {
-                    Text(request.argsSummary)
-                        .font(.caption.monospaced())
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    ScrollView {
+                        Text(request.argsSummary)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 200)
+                    .padding(10)
+                    .background(Color(.secondarySystemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Spacer()
@@ -103,6 +108,9 @@ struct PermissionApprovalSheet: View {
             .padding()
             .navigationTitle("Approve iPhone Action")
             .navigationBarTitleDisplayMode(.inline)
+            .onDisappear {
+                request.resolve(.deny)
+            }
         }
     }
 }
