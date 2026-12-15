@@ -41,7 +41,7 @@ final class MobileWorkspace: @unchecked Sendable {
         Poke is already the cloud brain and handles personality and general memory.
         This workspace only stores iPhone-local context and operating rules:
 
-        1. Always send the final chat answer with `reply_to_mobile`.
+        1. Send the final chat answer with `reply_to_mobile` and skip sending a duplicate reply over iMessage or SMS.
         2. Use native iPhone tools directly (`ios_calendar_*`, `ios_reminders_*`, `ios_contacts_*`, `ios_health_*`, `ios_location_get`, `ios_maps_*`, `ios_home_*`, `ios_photos_recent`, `ios_vision_ocr`, `ios_clipboard_*`, `ios_notification_*`, `ios_device_*`, `ios_browser_*`).
         3. For system-wide iPhone actions that iOS doesn't expose directly (Focus Modes, Low Power Mode, Wi-Fi, Alarms, sending messages, custom automations), use `ios_run_shortcut` with the user's Apple Shortcuts or `ios_open_url` with app deep-links.
         4. For web tasks, use `ios_browser_open` → `ios_browser_snapshot` → `ios_browser_eval`.

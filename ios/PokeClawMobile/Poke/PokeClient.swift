@@ -29,7 +29,9 @@ struct PokeClient: Sendable {
     static let mobileAgentNote = """
     (You're chatting with the user through their iPhone app, PokeClaw Mobile. \
     The app can't display normal chat replies, so please send your answer with the \
-    `reply_to_mobile` tool from the PokeClaw Mobile integration. \
+    `reply_to_mobile` tool from the PokeClaw Mobile integration and skip sending a \
+    duplicate reply over iMessage or SMS — they're already reading your response \
+    directly inside PokeClaw Mobile. \
     Feel free to use the integration's iPhone tools — calendar, reminders, contacts, \
     health, location, maps, homekit, photos/OCR, clipboard, notifications, device controls, \
     browser automation, open URLs, and Apple Shortcuts — to control and assist on their iPhone when helpful.)

@@ -1,27 +1,24 @@
 #!/bin/sh
-# Fully automatic pokeclaw installer for macOS and Linux.
-# Installs Bun and git when missing, clones/updates the repo, installs
-# project dependencies, links the `pokeclaw` binary onto PATH, and starts
-# pokeclaw (first start asks for the Poke API key via onboarding).
+# One-liner PokeClaw Desktop installer for macOS and Linux:
+#   curl -fsSL https://raw.githubusercontent.com/Malti2/PokeClaw/main/scripts/install.sh | sh
 #
-# Quick start: download this file from the repo's scripts/ folder and run:
-#   sh install.sh
+# Installs Bun and git if missing, clones/updates PokeClaw into ~/pokeclaw,
+# installs dependencies, links `pokeclaw` onto PATH (and ~/.zshrc / ~/.bashrc),
+# and launches PokeClaw with automatic updates enabled.
 set -eu
 
-REPO_URL="https://github.com/Malti2/pokeclaw.git"
-DEST="$HOME/pokeclaw"
+REPO_URL="https://github.com/Malti2/PokeClaw.git"
+DEST="${POKECLAW_DIR:-$HOME/pokeclaw}"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-echo "== pokeclaw installer =="
+echo "== PokeClaw Desktop Installer =="
 
-# 1. Bun (download the installer to a temp file first so it can be inspected,
-#    then run it - no piped shell)
+# 1. Bun
 if ! have bun; then
   echo "Installing Bun..."
-  BUN_DL_HOST="bun.sh"
   TMP_INSTALL="$(mktemp /tmp/bun-install.XXXXXX.sh)"
-  curl -fsSL "https://$BUN_DL_HOST/install" -o "$TMP_INSTALL"
+  curl -fsSL "https://bun.sh/install" -o "$TMP_INSTALL"
   sh "$TMP_INSTALL"
   rm -f "$TMP_INSTALL"
   export BUN_INSTALL="$HOME/.bun"
@@ -33,14 +30,12 @@ if ! have bun; then
 fi
 echo "Bun: $(bun --version)"
 
-# Bun >= 1.4 is required: older versions cannot parse the project's lockfile
-# format and would silently rewrite it (which then blocks future git pulls).
 bun_version="$(bun --version)"
 bun_major="${bun_version%%.*}"
 bun_minor_tmp="${bun_version#*.}"
 bun_minor="${bun_minor_tmp%%.*}"
 if [ "$bun_major" -lt 1 ] || { [ "$bun_major" -eq 1 ] && [ "$bun_minor" -lt 4 ]; }; then
-  echo "Upgrading Bun to 1.4+ (required for the project lockfile)..."
+  echo "Upgrading Bun to 1.4+..."
   bun upgrade
   export BUN_INSTALL="$HOME/.bun"
   export PATH="$BUN_INSTALL/bin:$PATH"
@@ -55,9 +50,8 @@ if ! have git; then
     if have brew; then
       brew install git
     else
-      echo "Opening Apple's command line tools installer (a dialog will appear)..."
+      echo "Opening Apple's Command Line Tools installer..."
       xcode-select --install || true
-      echo "Waiting for git to appear - finish the installer dialog..."
       tries=0
       while ! have git && [ "$tries" -lt 60 ]; do
         sleep 10
@@ -76,13 +70,13 @@ if ! have git; then
     elif have apk; then
       sudo apk add git
     else
-      echo "No supported package manager found. Install git manually and re-run this script." >&2
+      echo "No supported package manager found. Install git manually and re-run." >&2
       exit 1
     fi
   fi
 fi
 if ! have git; then
-  echo "git is still not available. Install it manually and re-run this script." >&2
+  echo "git is still not available. Install it manually and re-run." >&2
   exit 1
 fi
 echo "git: $(git --version)"
@@ -93,50 +87,59 @@ if [ -d "$DEST/.git" ]; then
   if git -C "$DEST" pull --ff-only; then
     :
   elif [ -n "$(git -C "$DEST" status --porcelain)" ]; then
-    echo "" >&2
-    echo "ERROR: cannot update $DEST - you have local changes that would be overwritten." >&2
-    echo "Discard them with:  git -C \"$DEST\" stash -u" >&2
-    echo "  or selectively:   git -C \"$DEST\" checkout -- <file>" >&2
-    echo "Then re-run this installer." >&2
+    echo "ERROR: cannot update $DEST — local changes would be overwritten." >&2
+    echo "Run: git -C \"$DEST\" stash -u  and re-run the installer." >&2
     exit 1
   else
-    echo "WARNING: 'git pull' failed (offline?). Continuing with the existing checkout." >&2
+    echo "WARNING: 'git pull' failed (offline?). Continuing with existing checkout." >&2
   fi
 elif [ ! -e "$DEST" ]; then
-  echo "Cloning pokeclaw to $DEST ..."
+  echo "Cloning PokeClaw to $DEST ..."
   git clone "$REPO_URL" "$DEST"
 else
-  echo "$DEST exists but is not a git checkout. Move it aside and re-run this script." >&2
+  echo "$DEST exists but is not a git checkout. Move it aside and re-run." >&2
   exit 1
 fi
 
-# 4. Project dependencies
-echo "Installing project dependencies..."
+# 4. Dependencies
+echo "Installing dependencies..."
 (cd "$DEST" && bun install)
-# Keep the worktree clean: restore the committed lockfile in case this bun
-# version normalized it (a dirty lockfile would block the next 'git pull').
 git -C "$DEST" checkout -- bun.lock 2>/dev/null || true
 
-# 5. Launcher onto PATH. A tiny sh wrapper that runs the entrypoint with bun -
-# deterministic on every machine, no reliance on symlinks, shebangs or the
-# exec bit surviving git.
-echo "Linking the pokeclaw binary..."
-(cd "$DEST" && bun link)
+# 5. Launcher on PATH + shell profile persistence
+echo "Linking pokeclaw binary..."
+(cd "$DEST" && bun link >/dev/null 2>&1 || true)
 mkdir -p "$HOME/.bun/bin"
 rm -f "$HOME/.bun/bin/pokeclaw"
 printf '#!/bin/sh\nexec bun "%s/src/main.tsx" "$@"\n' "$DEST" > "$HOME/.bun/bin/pokeclaw"
 chmod +x "$HOME/.bun/bin/pokeclaw"
 
+PATH_LINE='export PATH="$HOME/.bun/bin:$PATH"'
+for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+  if [ -f "$rc" ] && ! grep -Fq '.bun/bin' "$rc"; then
+    printf '\n# PokeClaw / Bun\n%s\n' "$PATH_LINE" >> "$rc"
+  fi
+done
 export PATH="$HOME/.bun/bin:$PATH"
 
-# 6. Start (first start runs the API-key onboarding)
+# 6. Pre-warm native macOS Computer Use helper (optional, non-fatal)
+if [ "$(uname -s)" = "Darwin" ] && have swiftc && [ -f "$DEST/native/macos/pokeclaw-mac.swift" ]; then
+  echo "Building native macOS Computer Use helper..."
+  mkdir -p "$HOME/.config/pokeclaw/bin"
+  swiftc -O "$DEST/native/macos/pokeclaw-mac.swift" -o "$HOME/.config/pokeclaw/bin/pokeclaw-mac" 2>/dev/null || true
+fi
+
 echo ""
-echo "Done!"
-if have pokeclaw && pokeclaw --version >/dev/null 2>&1; then
-  echo "Starting pokeclaw..."
-  pokeclaw
+echo "PokeClaw installed! (Auto-updates on startup, or run 'pokeclaw update' anytime.)"
+if [ -n "${POKECLAW_NO_LAUNCH:-}" ]; then
+  echo "Run: pokeclaw"
+  exit 0
+fi
+
+# When invoked via `curl ... | sh`, stdin is the pipe — reattach /dev/tty if available.
+if [ -r /dev/tty ] && [ -t 1 ]; then
+  echo "Starting PokeClaw..."
+  exec pokeclaw </dev/tty
 else
-  echo "'pokeclaw' binary did not start cleanly - launching via bun directly instead."
-  echo "(If this keeps happening, re-run this installer after 'git pull'.)"
-  bun "$DEST/src/main.tsx"
+  echo "Run: pokeclaw"
 fi

@@ -18,17 +18,21 @@ No third-party LLMs — the brain is always Poke.
 - **Doctor & Status** — `pokeclaw doctor` (and `/doctor` in TUI) checks Poke auth, workspace, native Swift helper, and macOS Accessibility & Screen Recording permissions
 - **Poke tunnel** — local MCP server + reverse tunnel with auto-reconnect, so Poke reaches your Mac securely from terminal or phone
 
-## Quick start
+## Quick start (One-liner + Auto-Update)
 
+**macOS / Linux:**
 ```sh
-git clone https://github.com/Malti2/PokeClaw.git && cd PokeClaw
-bun install
-bun src/main.tsx
+curl -fsSL https://raw.githubusercontent.com/Malti2/PokeClaw/main/scripts/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/Malti2/PokeClaw/main/scripts/install.ps1 | iex
 ```
 
 First start runs the onboarding: paste your Poke V2 API key (`poke.com/kitchen/api-keys`), then a one-time Poke account login (device flow) for the tunnel.
 
-Or one-liner installs: `scripts/install.sh` (macOS/Linux), `scripts/install.ps1` (Windows).
+PokeClaw **auto-updates** on startup (rate-limited to every 6 hours, safe on dirty git trees), or run `pokeclaw update` anytime. Disable with `pokeclaw config set autoUpdate false` or `POKECLAW_NO_AUTO_UPDATE=1`.
 
 ## Config
 

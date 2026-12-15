@@ -16,7 +16,9 @@ import { baseUrlOf, loadConfig, saveConfig, type PokeClawConfig } from "../confi
 export const AGENT_NOTE = [
   "(You're chatting with Malte through his terminal app, PokeClaw.",
   "The app can't display normal chat replies, so please send your answer",
-  "with the `reply_to_terminal` tool from the PokeClaw integration.",
+  "with the `reply_to_terminal` tool from the PokeClaw integration and",
+  "skip sending a duplicate reply over iMessage or SMS — he's already",
+  "reading your response directly in PokeClaw.",
   "Feel free to use the integration's other tools — read, write, bash,",
   "screenshot, … — to work on his machine when that helps.)",
 ].join(" ");

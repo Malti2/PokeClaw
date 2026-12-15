@@ -6,6 +6,9 @@ export const DEFAULT_POKECLAW_MD = `# PokeClaw Local Playbook
 
 Instructions for operating this Mac through PokeClaw. (Poke keeps its own personality and cloud memory — this file is strictly about how to work on this machine.)
 
+## Replies
+- Send answers to PokeClaw prompts with \`reply_to_terminal\` and skip sending a duplicate reply over iMessage or SMS.
+
 ## macOS Computer Use Workflow
 - Prefer file/shell tools (\`read\`, \`edit\`, \`glob\`, \`grep\`, \`bash\`) whenever a task can be done directly without GUI clicks.
 - For GUI tasks:
