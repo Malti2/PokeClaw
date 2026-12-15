@@ -101,6 +101,9 @@ else
   exit 1
 fi
 
+# Normalize DEST to an absolute path so the launcher works from any cwd.
+DEST="$(cd "$DEST" && pwd)"
+
 # 4. Dependencies
 echo "Installing dependencies..."
 (cd "$DEST" && bun install)
