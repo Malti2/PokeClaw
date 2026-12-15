@@ -62,12 +62,16 @@ struct YamuxHeader: Equatable, Sendable {
 
 /// A single bidirectional Yamux stream carrying one HTTP/1.1 MCP request/response.
 actor YamuxStream {
+    static let initialWindowSize = 256 * 1024
+
     let id: UInt32
     private weak var session: YamuxSession?
     private var buffer = Data()
     private var remoteClosed = false
     private var localClosed = false
+    private var sendWindow: Int = YamuxStream.initialWindowSize
     private var readContinuations: [CheckedContinuation<Data, Never>] = []
+    private var sendWindowContinuations: [CheckedContinuation<Void, Never>] = []
 
     init(id: UInt32, session: YamuxSession) {
         self.id = id
@@ -84,9 +88,24 @@ actor YamuxStream {
         flushReaders()
     }
 
+    func receiveWindowUpdate(delta: UInt32) {
+        guard delta > 0 else { return }
+        sendWindow += Int(delta)
+        flushSendWindowWaiters()
+    }
+
     func markRemoteClosed() {
         remoteClosed = true
         flushReaders()
+        flushSendWindowWaiters()
+    }
+
+    private func flushSendWindowWaiters() {
+        let waiters = sendWindowContinuations
+        sendWindowContinuations.removeAll()
+        for cont in waiters {
+            cont.resume()
+        }
     }
 
     private func flushReaders() {
@@ -128,19 +147,27 @@ actor YamuxStream {
 
     func write(_ data: Data) async throws {
         guard !localClosed, let session else { return }
-        let chunkSize = 32 * 1024
+        let maxChunk = 32 * 1024
         var offset = 0
         while offset < data.count {
-            let end = min(offset + chunkSize, data.count)
-            let slice = data.subdata(in: offset..<end)
+            while sendWindow <= 0 && !localClosed && !remoteClosed {
+                await withCheckedContinuation { cont in
+                    sendWindowContinuations.append(cont)
+                }
+            }
+            guard !localClosed && !remoteClosed else { return }
+            let allowance = min(maxChunk, sendWindow, data.count - offset)
+            let slice = data.subdata(in: offset..<(offset + allowance))
+            sendWindow -= allowance
             try await session.sendDataFrame(streamID: id, payload: slice)
-            offset = end
+            offset += allowance
         }
     }
 
     func close() async {
         guard !localClosed else { return }
         localClosed = true
+        flushSendWindowWaiters()
         if let session {
             try? await session.sendFin(streamID: id)
             await session.removeStream(id: id)
@@ -154,6 +181,7 @@ actor YamuxSession {
     private var streams: [UInt32: YamuxStream] = [:]
     private var incomingBuffer = Data()
     private var closed = false
+    private var locallyClosed = false
     private var keepAliveTask: Task<Void, Never>?
     private var receiveTask: Task<Void, Never>?
     private var pingSeq: UInt32 = 1
@@ -183,6 +211,7 @@ actor YamuxSession {
     func close() async {
         guard !closed else { return }
         closed = true
+        locallyClosed = true
         keepAliveTask?.cancel()
         receiveTask?.cancel()
         let header = YamuxHeader(version: 0, type: .goAway, flags: [], streamID: 0, length: 0)
@@ -261,14 +290,14 @@ actor YamuxSession {
                 break
             }
         }
-        let wasClosed = closed
+        let wasLocallyClosed = locallyClosed
         closed = true
         keepAliveTask?.cancel()
         for stream in streams.values {
             await stream.markRemoteClosed()
         }
         streams.removeAll()
-        if !wasClosed {
+        if !wasLocallyClosed {
             await onClosed(disconnectError)
         }
     }
@@ -303,13 +332,20 @@ actor YamuxSession {
                 try? await ws.send(.data(pong.encode()))
             }
         case .goAway:
+            // Remote server ended the session; break out of readLoop and notify onClosed so tunnel reconnects.
             closed = true
+            ws.cancel(with: .normalClosure, reason: nil)
         case .windowUpdate:
             if header.flags.contains(.syn) {
                 let stream = getOrCreateStream(id: header.streamID)
                 await sendAck(streamID: header.streamID)
+                if header.length > 0 {
+                    await stream.receiveWindowUpdate(delta: header.length)
+                }
                 let handler = onStream
                 Task { await handler(stream) }
+            } else if header.length > 0, let stream = streams[header.streamID] {
+                await stream.receiveWindowUpdate(delta: header.length)
             }
             if header.flags.contains(.fin) || header.flags.contains(.rst) {
                 if let stream = streams[header.streamID] {

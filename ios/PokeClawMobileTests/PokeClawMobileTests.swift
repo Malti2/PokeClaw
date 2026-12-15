@@ -123,7 +123,11 @@ final class PokeClawMobileTests: XCTestCase {
     }
 
     func testToolRegistryCategoryToggle() {
-        let reg = ToolRegistry()
+        let suiteName = "pokeclaw.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let reg = ToolRegistry(defaults: defaults)
         reg.register(ToolDefinition(
             name: "reply_to_mobile",
             category: .core,
@@ -147,5 +151,10 @@ final class PokeClawMobileTests: XCTestCase {
         // Core category cannot be disabled
         reg.setCategoryEnabled(.core, enabled: false)
         XCTAssertNotNil(reg.tool(named: "reply_to_mobile"))
+
+        // Disabled categories persist across restarts
+        let restored = ToolRegistry(defaults: defaults)
+        XCTAssertFalse(restored.isCategoryEnabled(.homeBluetooth))
+        XCTAssertTrue(restored.isCategoryEnabled(.core))
     }
 }
