@@ -8,6 +8,7 @@ import { PokeClient } from "./poke/client";
 import { App } from "./tui/App";
 import { OnboardingScreen } from "./tui/Onboarding";
 import { runSetup } from "./setup";
+import { checkAndUpdate, maybeAutoUpdateOnStartup } from "./update";
 import { formatDoctorReport, runDoctorChecks } from "./doctor";
 import { listWorkspaceFiles } from "./workspace/workspace";
 import {
@@ -86,6 +87,15 @@ program
     process.exit(ok ? 0 : 1);
   });
 
+program
+  .command("update")
+  .description("Pull the latest PokeClaw Desktop version from GitHub and refresh dependencies")
+  .action(() => {
+    const res = checkAndUpdate({ force: true });
+    console.log(res.message);
+    process.exit(res.ok ? 0 : 1);
+  });
+
 const configCmd = program.command("config").description("Manage pokeclaw configuration");
 
 configCmd
@@ -152,6 +162,16 @@ program.action(async () => {
     console.error("or export POKE_API_KEY=<your-key>");
     process.exit(1);
   }
+  const updated = maybeAutoUpdateOnStartup();
+  if (updated) {
+    console.error(`${updated.message} Restarting…`);
+    const child = Bun.spawnSync([process.execPath, ...process.argv.slice(1)], {
+      stdio: ["inherit", "inherit", "inherit"],
+      env: { ...process.env, POKECLAW_NO_AUTO_UPDATE: "1" },
+    });
+    process.exit(child.exitCode ?? 0);
+  }
+
   render(<Root />);
 });
 

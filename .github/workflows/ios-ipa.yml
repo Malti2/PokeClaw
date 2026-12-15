@@ -1,0 +1,71 @@
+name: Build iOS IPA (PokeClaw Mobile)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build PokeClawMobile.ipa
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build PokeClaw Mobile (Release, iphoneos, unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project PokeClawMobile.xcodeproj \
+            -scheme PokeClawMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package PokeClawMobile.ipa
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PokeClaw Mobile.app"
+          test -d "$APP_PATH"
+          rm -rf Payload PokeClawMobile.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry PokeClawMobile.ipa Payload
+          ls -lh PokeClawMobile.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PokeClawMobile-ipa
+          path: ios/PokeClawMobile.ipa
+          if-no-files-found: error
+
+      - name: Attach IPA to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ios/PokeClawMobile.ipa
+          generate_release_notes: true

@@ -21,6 +21,8 @@ export interface PokeClawConfig {
   disabledSkills?: string[];
   /** Override for the PokeClaw local workspace directory (MACHINE.md, POKECLAW.md, MEMORY.md). */
   workspaceDir?: string;
+  /** Automatically check and pull updates on startup (default: true). */
+  autoUpdate?: boolean;
 }
 
 export const CONFIG_DIR = join(homedir(), ".config", "pokeclaw");
@@ -28,7 +30,7 @@ export const CONFIG_PATH = join(CONFIG_DIR, "config.json");
 export const DEFAULT_SKILLS_DIR = join(CONFIG_DIR, "skills");
 export const DEFAULT_WORKSPACE_DIR = join(CONFIG_DIR, "workspace");
 
-const VALID_KEYS = ["apiKey", "baseUrl", "permissionMode", "tools", "skillsDirs", "disabledSkills", "workspaceDir"] as const;
+const VALID_KEYS = ["apiKey", "baseUrl", "permissionMode", "tools", "skillsDirs", "disabledSkills", "workspaceDir", "autoUpdate"] as const;
 export type ConfigKey = (typeof VALID_KEYS)[number];
 
 function isStringRecord(v: unknown): v is Record<string, boolean> {
@@ -53,6 +55,7 @@ function sanitize(raw: unknown): PokeClawConfig {
   if (isStringArray(c.skillsDirs)) out.skillsDirs = [...c.skillsDirs];
   if (isStringArray(c.disabledSkills)) out.disabledSkills = [...c.disabledSkills];
   if (typeof c.workspaceDir === "string" && c.workspaceDir.length > 0) out.workspaceDir = c.workspaceDir;
+  if (typeof c.autoUpdate === "boolean") out.autoUpdate = c.autoUpdate;
   return out;
 }
 
@@ -79,7 +82,12 @@ export function setConfigValue(key: string, value: string): void {
     throw new Error(`Unknown config key "${key}". Valid keys: ${VALID_KEYS.join(", ")}`);
   }
   const cfg = loadConfig();
-  if (key === "tools" || key === "skillsDirs" || key === "disabledSkills") {
+  if (key === "autoUpdate") {
+    if (value !== "true" && value !== "false") {
+      throw new Error(`Config key "autoUpdate" expects "true" or "false".`);
+    }
+    cfg.autoUpdate = value === "true";
+  } else if (key === "tools" || key === "skillsDirs" || key === "disabledSkills") {
     // Structured keys: value must be JSON, e.g. '{"screenshot":false}' or '["a","b"]'.
     let parsed: unknown;
     try {
