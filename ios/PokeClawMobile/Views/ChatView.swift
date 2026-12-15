@@ -6,6 +6,7 @@ struct ChatView: View {
     @EnvironmentObject var controller: AppController
     @StateObject private var speech = SpeechInputService()
     @State private var inputText = ""
+    @State private var pendingLinkPrompt: String?
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var attachedImage: UIImage?
 
@@ -78,11 +79,36 @@ struct ChatView: View {
                     .disabled(controller.messages.isEmpty)
                 }
             }
+            .onAppear {
+                applyIncomingDraft(controller.draftPrompt)
+            }
             .onChange(of: controller.draftPrompt) { _, newDraft in
-                if !newDraft.isEmpty {
-                    inputText = newDraft
-                    controller.draftPrompt = ""
+                applyIncomingDraft(newDraft)
+            }
+            .alert(
+                "Replace Current Draft?",
+                isPresented: Binding(
+                    get: { pendingLinkPrompt != nil },
+                    set: { if !$0 { pendingLinkPrompt = nil } }
+                )
+            ) {
+                Button("Replace", role: .destructive) {
+                    if let prompt = pendingLinkPrompt {
+                        inputText = prompt
+                    }
+                    pendingLinkPrompt = nil
                 }
+                Button("Append") {
+                    if let prompt = pendingLinkPrompt {
+                        inputText = inputText + "\n" + prompt
+                    }
+                    pendingLinkPrompt = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingLinkPrompt = nil
+                }
+            } message: {
+                Text("A PokeClaw link provided a new prompt. Keep your current draft or replace it?")
             }
             .onChange(of: selectedPhotoItem) { _, newItem in
                 Task {
@@ -288,5 +314,16 @@ struct ChatView: View {
             .padding(.vertical, 8)
         }
         .background(Color(.systemBackground))
+    }
+
+    private func applyIncomingDraft(_ draft: String) {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        controller.draftPrompt = ""
+        if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            inputText = draft
+        } else {
+            pendingLinkPrompt = draft
+        }
     }
 }
