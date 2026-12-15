@@ -10,42 +10,53 @@ struct ChatView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var attachedImage: UIImage?
 
-    private let quickActions: [(String, String)] = [
-        ("iPhone Status", "Check my iPhone battery, storage, and brightness."),
-        ("Today's Plan", "List my calendar events for today and my open reminders."),
-        ("Health Today", "How many steps and active calories do I have in Apple Health today?"),
-        ("HomeKit", "List my HomeKit accessories and scenes."),
+    private let quickActions: [(icon: String, title: String, prompt: String)] = [
+        ("iphone", "iPhone Status", "Check my iPhone battery, storage, and brightness."),
+        ("calendar", "Today's Plan", "List my calendar events for today and my open reminders."),
+        ("heart.fill", "Health Today", "How many steps and active calories do I have in Apple Health today?"),
+        ("house.fill", "HomeKit", "List my HomeKit accessories and scenes."),
     ]
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                statusBanner
+            ZStack {
+                PokeAmbientBackground()
 
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
+                            statusPill
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.top, 4)
+
                             if controller.messages.isEmpty {
                                 emptyState
                             }
+
                             ForEach(controller.messages) { msg in
                                 messageRow(msg)
                                     .id(msg.id)
                             }
                         }
-                        .padding()
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
                     }
+                    .scrollDismissesKeyboard(.interactively)
                     .onChange(of: controller.messages.count) { _, _ in
                         if let last = controller.messages.last {
-                            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                proxy.scrollTo(last.id, anchor: .bottom)
+                            }
                         }
                     }
                 }
-
-                Divider()
-                composerBar
             }
-            .navigationTitle("PokeClaw Mobile")
+            .safeAreaInset(edge: .bottom) {
+                composerBar
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
+            .navigationTitle("PokeClaw")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -62,12 +73,8 @@ struct ChatView: View {
                             }
                         }
                     } label: {
-                        Text(controller.permissionMode.label)
+                        Label(controller.permissionMode.label, systemImage: "shield.lefthalf.filled")
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color(.secondarySystemBackground))
-                            .clipShape(Capsule())
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -121,24 +128,25 @@ struct ChatView: View {
         }
     }
 
-    private var statusBanner: some View {
+    private var statusPill: some View {
         HStack(spacing: 8) {
             Circle()
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
             Text(controller.tunnelStatus.label)
                 .font(.caption.weight(.medium))
-            Spacer()
+                .lineLimit(1)
             if !controller.tunnelStatus.isConnected {
                 Button("Connect") {
                     Task { await controller.connectTunnel() }
                 }
                 .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
+        .padding(.vertical, 7)
+        .glassPill(interactive: !controller.tunnelStatus.isConnected)
     }
 
     private var statusColor: Color {
@@ -151,35 +159,40 @@ struct ChatView: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Poke on your iPhone")
+        VStack(spacing: 24) {
+            VStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 64, height: 64)
+                    .glassCircle(interactive: false, tint: Color.accentColor.opacity(0.18))
+
+                Text("Ask Poke anything")
                     .font(.title2.bold())
-                Text("PokeClaw Mobile exposes your iPhone's Calendar, Reminders, Contacts, Apple Health, Location, Maps, HomeKit, Photos/OCR, Browser, and Apple Shortcuts directly to Poke.")
+                Text("Direct iPhone control via Calendar, Health, HomeKit, Browser & Shortcuts.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
             }
-            .padding(.top, 12)
+            .padding(.top, 28)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(quickActions, id: \.0) { title, prompt in
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(quickActions, id: \.title) { action in
                     Button {
-                        Task { await controller.sendPrompt(prompt) }
+                        Task { await controller.sendPrompt(action.prompt) }
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(title)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: action.icon)
+                                .font(.headline)
+                                .foregroundStyle(Color.accentColor)
+                            Text(action.title)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
-                            Text(prompt)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
                         }
-                        .padding(12)
+                        .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .glassCard(cornerRadius: 18, interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -192,7 +205,7 @@ struct ChatView: View {
         switch msg.role {
         case .user:
             HStack {
-                Spacer(minLength: 44)
+                Spacer(minLength: 48)
                 VStack(alignment: .trailing, spacing: 4) {
                     if let note = msg.attachmentNote {
                         Label(note, systemImage: "photo")
@@ -203,10 +216,9 @@ struct ChatView: View {
                         .font(.body)
                         .foregroundStyle(.white)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 15)
                 .padding(.vertical, 10)
-                .background(Color.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .glassCard(cornerRadius: 20, tint: Color.accentColor.opacity(0.85))
             }
 
         case .assistant:
@@ -217,45 +229,46 @@ struct ChatView: View {
                 if msg.text.isEmpty && controller.isWaitingForPoke {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Poke is working on your iPhone…")
+                        Text("Poke is working…")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .glassPill()
                 } else if !msg.text.isEmpty {
                     Text(msg.text)
                         .font(.body)
                         .textSelection(.enabled)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 11)
+                        .glassCard(cornerRadius: 20)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .system:
-            Text(msg.text)
+            Label(msg.text, systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.orange)
-                .padding(10)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .glassCard(cornerRadius: 14, tint: Color.orange.opacity(0.14))
         }
     }
 
     private var composerBar: some View {
         VStack(spacing: 8) {
             if let img = attachedImage {
-                HStack {
+                HStack(spacing: 10) {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text("Photo attached (Vision OCR)")
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button {
@@ -267,53 +280,67 @@ struct ChatView: View {
                     }
                 }
                 .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassCard(cornerRadius: 16)
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
-                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                    Image(systemName: "photo.badge.plus")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.bottom, 6)
-
-                TextField("Ask Poke to control your iPhone…", text: $inputText, axis: .vertical)
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
-
-                Button {
-                    speech.toggle { text in
-                        inputText = text
+            GlassGroup(spacing: 8) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 38, height: 38)
+                            .glassCircle(interactive: true)
                     }
-                } label: {
-                    Image(systemName: speech.isRecording ? "mic.fill" : "mic")
-                        .font(.title3)
-                        .foregroundStyle(speech.isRecording ? .red : .secondary)
-                }
-                .padding(.bottom, 6)
 
-                Button {
-                    let prompt = inputText
-                    let img = attachedImage
-                    inputText = ""
-                    attachedImage = nil
-                    selectedPhotoItem = nil
-                    if speech.isRecording { speech.stop() }
-                    Task { await controller.sendPrompt(prompt, attachedImage: img) }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title2)
+                    HStack(alignment: .bottom, spacing: 6) {
+                        TextField("Ask Poke…", text: $inputText, axis: .vertical)
+                            .lineLimit(1...5)
+                            .padding(.leading, 14)
+                            .padding(.vertical, 9)
+
+                        Button {
+                            speech.toggle { text in
+                                inputText = text
+                            }
+                        } label: {
+                            Image(systemName: speech.isRecording ? "waveform" : "mic")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(speech.isRecording ? .red : .secondary)
+                                .frame(width: 32, height: 32)
+                        }
+                        .padding(.trailing, 4)
+                        .padding(.bottom, 3)
+                    }
+                    .glassCard(cornerRadius: 22)
+
+                    Button {
+                        let prompt = inputText
+                        let img = attachedImage
+                        inputText = ""
+                        attachedImage = nil
+                        selectedPhotoItem = nil
+                        if speech.isRecording { speech.stop() }
+                        Task { await controller.sendPrompt(prompt, attachedImage: img) }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .glassCircle(
+                                interactive: true,
+                                tint: canSend ? Color.accentColor : Color.gray.opacity(0.35)
+                            )
+                    }
+                    .disabled(!canSend)
                 }
-                .disabled(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || controller.isWaitingForPoke)
-                .padding(.bottom, 4)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
-        .background(Color(.systemBackground))
+    }
+
+    private var canSend: Bool {
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !controller.isWaitingForPoke
     }
 
     private func applyIncomingDraft(_ draft: String) {

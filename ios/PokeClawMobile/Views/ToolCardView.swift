@@ -47,7 +47,7 @@ struct ToolCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+                withAnimation(.easeInOut(duration: 0.16)) { expanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     if record.isRunning {
@@ -86,13 +86,12 @@ struct ToolCardView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-                    .background(Color(.tertiarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(Color(.tertiarySystemBackground).opacity(0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .glassCard(cornerRadius: 14, interactive: true)
     }
 }

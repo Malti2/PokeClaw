@@ -34,6 +34,7 @@
 		BBD213C5B1F42AC8555BEAEE /* MobileWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FC5B0C1723C338B0984FB9F /* MobileWorkspace.swift */; };
 		BCC24FB416B69C33A164F0E6 /* LocationMapsTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C402E4F1F440A5D7EED2D332 /* LocationMapsTools.swift */; };
 		BF4BBDEFA2DF40F23FCE5F39 /* PhotosVisionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = B668B9FDC7F837D6ACEEEC93 /* PhotosVisionTools.swift */; };
+		C199E3410A364BB60D7F6FE4 /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFCE1D0FAE37D42D735D20B /* LiquidGlass.swift */; };
 		C840C399344BCFF8C6FFD2E8 /* OnboardingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E46F1EDFA12DFC252AA37A /* OnboardingSheet.swift */; };
 		DF82AFD5BBABEC2B0BD16611 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94531BE0450B12BF43D33589 /* Models.swift */; };
 		E6549881702444950C1CED81 /* BrowserController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8B76197DDC82E612F9A5471 /* BrowserController.swift */; };
@@ -74,6 +75,7 @@
 		A8B76197DDC82E612F9A5471 /* BrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserController.swift; sourceTree = "<group>"; };
 		B668B9FDC7F837D6ACEEEC93 /* PhotosVisionTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosVisionTools.swift; sourceTree = "<group>"; };
 		BE764F40DA14A3F94D01AC9D /* ShortcutsAppsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsAppsTools.swift; sourceTree = "<group>"; };
+		BFFCE1D0FAE37D42D735D20B /* LiquidGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlass.swift; sourceTree = "<group>"; };
 		C1717C87CDECCE59FA013A00 /* PokeClawMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PokeClawMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C402E4F1F440A5D7EED2D332 /* LocationMapsTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationMapsTools.swift; sourceTree = "<group>"; };
 		C95507F753D3BD01CDCFA906 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 			children = (
 				DFF2F49958771F71759D4A56 /* BrowserView.swift */,
 				9529D8E4C3C28EE65DB0531F /* ChatView.swift */,
+				BFFCE1D0FAE37D42D735D20B /* LiquidGlass.swift */,
 				42E46F1EDFA12DFC252AA37A /* OnboardingSheet.swift */,
 				803D183B55C56E0AA83C05B2 /* RootView.swift */,
 				34C251CFF35558D7EAE0B720 /* SettingsDoctorView.swift */,
@@ -309,6 +312,7 @@
 				82B7B0860F7495D321D7A67E /* HealthTools.swift in Sources */,
 				B9AE19A0C5E6459FD6BC9505 /* HomeBluetoothTools.swift in Sources */,
 				37C6B17FA2789090B00E1A44 /* KeychainStore.swift in Sources */,
+				C199E3410A364BB60D7F6FE4 /* LiquidGlass.swift in Sources */,
 				BCC24FB416B69C33A164F0E6 /* LocationMapsTools.swift in Sources */,
 				B390E5CD1AD5BC7909342902 /* MCPServer.swift in Sources */,
 				BBD213C5B1F42AC8555BEAEE /* MobileWorkspace.swift in Sources */,

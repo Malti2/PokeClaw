@@ -24,6 +24,8 @@ final class AppController: ObservableObject {
     @Published var pokeV2ApiKey: String = ""
     @Published var hasOAuthToken: Bool = false
     @Published var activeDeviceCode: PokeDeviceCode?
+    @Published var safariLoginCode: PokeDeviceCode?
+    @Published var isStartingLogin: Bool = false
     @Published var lastError: String?
 
     let workspace = MobileWorkspace()
@@ -136,23 +138,33 @@ final class AppController: ObservableObject {
     func startPokeDeviceLogin() {
         authTask?.cancel()
         lastError = nil
+        isStartingLogin = true
         authTask = Task { [weak self] in
             guard let self else { return }
             do {
                 let code = try await authClient.requestDeviceCode()
+                self.isStartingLogin = false
                 self.activeDeviceCode = code
+                self.safariLoginCode = code
                 self.tunnelStatus = .authenticating(userCode: code.userCode, loginURL: code.loginURL)
-                await UIApplication.shared.open(code.loginURL)
 
-                let token = try await authClient.pollForToken(deviceCode: code.deviceCode)
+                let token = try await authClient.pollForToken(
+                    deviceCode: code.deviceCode,
+                    intervalSeconds: code.intervalSeconds
+                )
                 KeychainStore.save(token, for: .pokeOAuthToken)
                 self.hasOAuthToken = true
                 self.activeDeviceCode = nil
+                self.safariLoginCode = nil
                 await self.connectTunnel()
             } catch is CancellationError {
+                self.isStartingLogin = false
                 self.activeDeviceCode = nil
+                self.safariLoginCode = nil
             } catch {
+                self.isStartingLogin = false
                 self.activeDeviceCode = nil
+                self.safariLoginCode = nil
                 self.lastError = error.localizedDescription
                 self.tunnelStatus = .error(error.localizedDescription)
             }

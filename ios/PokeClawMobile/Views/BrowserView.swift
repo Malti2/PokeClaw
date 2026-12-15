@@ -14,41 +14,55 @@ struct BrowserView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    TextField("Enter URL…", text: $urlInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .onSubmit {
-                            Task { _ = await browser.open(urlString: urlInput) }
-                        }
+            WebViewRepresentable(webView: browser.webView)
+                .ignoresSafeArea(edges: .bottom)
+                .safeAreaInset(edge: .top) {
+                    GlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                browser.webView.goBack()
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .frame(width: 34, height: 34)
+                                    .glassCircle(interactive: true)
+                            }
+                            .buttonStyle(.plain)
 
-                    Button {
-                        Task { _ = await browser.open(urlString: urlInput) }
-                    } label: {
-                        Image(systemName: browser.isLoading ? "hourglass" : "arrow.right.circle.fill")
-                            .font(.title3)
+                            TextField("Enter URL…", text: $urlInput)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .font(.subheadline)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .glassPill()
+                                .onSubmit {
+                                    Task { _ = await browser.open(urlString: urlInput) }
+                                }
+
+                            Button {
+                                Task { _ = await browser.open(urlString: urlInput) }
+                            } label: {
+                                Image(systemName: browser.isLoading ? "hourglass" : "arrow.right")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                                    .glassCircle(interactive: true, tint: Color.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-
-                Divider()
-                WebViewRepresentable(webView: browser.webView)
-                    .ignoresSafeArea(edges: .bottom)
-            }
-            .navigationTitle("Agent Browser")
-            .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: browser.currentURL) { _, newURL in
-                if newURL != "about:blank" {
-                    urlInput = newURL
+                .navigationTitle("Browser")
+                .navigationBarTitleDisplayMode(.inline)
+                .onChange(of: browser.currentURL) { _, newURL in
+                    if newURL != "about:blank" {
+                        urlInput = newURL
+                    }
                 }
-            }
         }
     }
 }

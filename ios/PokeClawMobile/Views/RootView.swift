@@ -47,66 +47,77 @@ struct PermissionApprovalSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    Image(systemName: "hand.raised.fill")
-                        .font(.title2)
-                        .foregroundStyle(.orange)
-                    VStack(alignment: .leading) {
-                        Text("Poke wants to run a tool")
-                            .font(.headline)
-                        Text(request.toolName)
-                            .font(.subheadline.monospaced())
-                            .foregroundStyle(.secondary)
+            ZStack {
+                PokeAmbientBackground()
+
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "hand.raised.fill")
+                            .font(.title3)
+                            .foregroundStyle(.orange)
+                            .frame(width: 44, height: 44)
+                            .glassCircle(interactive: false, tint: Color.orange.opacity(0.18))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Poke wants to run a tool")
+                                .font(.headline)
+                            Text(request.toolName)
+                                .font(.subheadline.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Text(request.toolDescription)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+
+                    if !request.argsSummary.isEmpty {
+                        ScrollView {
+                            Text(request.argsSummary)
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 200)
+                        .padding(12)
+                        .glassCard(cornerRadius: 14)
+                    }
+
+                    Spacer()
+
+                    GlassGroup(spacing: 10) {
+                        VStack(spacing: 10) {
+                            Button {
+                                request.resolve(.allow)
+                            } label: {
+                                Text("Allow Once")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                            }
+                            .pokeProminentButtonStyle()
+
+                            Button {
+                                request.resolve(.allowSession)
+                            } label: {
+                                Text("Allow for This Session")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                            }
+                            .pokeGlassButtonStyle()
+
+                            Button(role: .destructive) {
+                                request.resolve(.deny)
+                            } label: {
+                                Text("Deny")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                            }
+                            .pokeGlassButtonStyle()
+                        }
                     }
                 }
-
-                Text(request.toolDescription)
-                    .font(.callout)
-
-                if !request.argsSummary.isEmpty {
-                    ScrollView {
-                        Text(request.argsSummary)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 200)
-                    .padding(10)
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-
-                Spacer()
-
-                VStack(spacing: 10) {
-                    Button {
-                        request.resolve(.allow)
-                    } label: {
-                        Text("Allow Once")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button {
-                        request.resolve(.allowSession)
-                    } label: {
-                        Text("Allow for This Session")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button(role: .destructive) {
-                        request.resolve(.deny)
-                    } label: {
-                        Text("Deny")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
+                .padding()
             }
-            .padding()
-            .navigationTitle("Approve iPhone Action")
+            .navigationTitle("Approve Action")
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear {
                 request.resolve(.deny)

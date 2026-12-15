@@ -101,6 +101,10 @@ struct SettingsDoctorView: View {
                 }
             }
             .navigationTitle("iPhone Control")
+            .sheet(item: $controller.safariLoginCode) { code in
+                SafariSheetView(url: code.loginURL)
+                    .ignoresSafeArea()
+            }
             .onAppear {
                 apiKeyDraft = controller.pokeV2ApiKey
             }
