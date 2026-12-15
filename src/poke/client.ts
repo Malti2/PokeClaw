@@ -27,10 +27,13 @@ export const TERMINAL_NOTE = AGENT_NOTE;
 export interface AgentMessageOptions {
   /** Skill catalog note (names + one-liners); full skills load via load_skill. */
   skillsNote?: string;
+  /** Compact local PokeClaw workspace context (MACHINE.md / MEMORY.md). */
+  workspaceNote?: string;
 }
 
 export function buildAgentMessage(prompt: string, opts: AgentMessageOptions = {}): string {
   const parts = [AGENT_NOTE];
+  if (opts.workspaceNote) parts.push(opts.workspaceNote);
   if (opts.skillsNote) parts.push(opts.skillsNote);
   parts.push(prompt);
   return parts.join("\n\n");

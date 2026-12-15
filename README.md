@@ -6,13 +6,17 @@ No third-party LLMs — the brain is always Poke.
 
 ## What it does
 
-- **Terminal chat (Ink TUI)** — ask anything, watch Poke work with live tool cards, approve sensitive actions with `1/2/3`
-- **OpenClaw-like tools** — `read`, `write`, `edit`, `bash`, `glob`, `grep`, `webfetch`, `todo`, plus:
-  - `screenshot` — capture the screen as PNG so Poke can *see* it (image goes back through MCP)
-  - `ui_snapshot` / `ui_click` / `ui_type` — macOS accessibility tree: see UI elements by id and click them precisely instead of guessing pixels
-- **Skills** — OpenClaw-style `SKILL.md` folders in `~/.config/pokeclaw/skills/`. The catalog is injected into Poke's context; full instructions load on demand via `load_skill`
-- **Configurable** — every tool can be toggled in `~/.config/pokeclaw/config.json` (`tools: { "screenshot": false }`), permission modes `ask` / `auto` / `readonly`
-- **Poke tunnel** — local MCP server + reverse tunnel with auto-reconnect, so Poke reaches your machine securely
+- **Terminal chat (Ink TUI)** — ask anything, watch Poke work with live tool cards, approve sensitive actions with `1/2/3`, switch modes live with `/mode`
+- **Native macOS Computer Use** — zero-dependency Swift helper (`native/macos/pokeclaw-mac.swift`) using `AXUIElement`, `CGEvent`, `AppKit`, and `ImageIO` (no `cliclick` needed):
+  - `screenshot` — Retina-safe downscaled captures of full screen, specific app window, region, or display, plus **Set-of-Mark** `annotate: "true"` overlays (`[e1]`, `[e2]`, …)
+  - `ui_snapshot` — fast native accessibility tree with `app` targeting, `query` search, `interactiveOnly` filter, focus/enabled/value state
+  - `ui_click` / `ui_type` / `ui_hotkey` / `ui_scroll` / `ui_drag` / `ui_wait` — AXPress + native CGEvent clicks (left/right/middle, double/triple, modifiers, hover), full Unicode typing (äöüß, emojis), hotkeys (`cmd+space`, `cmd+c`, …), smooth drag & scroll, element waiting
+  - `mac_apps` / `mac_windows` / `clipboard` — launch/focus/hide/quit apps, list/focus/move/resize/minimize windows, read/write clipboard
+- **OpenClaw-style local workspace (specialized for Poke)** — `~/.config/pokeclaw/workspace/` with `MACHINE.md` (this Mac's paths/apps/setup), `POKECLAW.md` (local operating playbook), `MEMORY.md` + `memory/` (local machine & automation notes), accessed via `memory_read`, `memory_write`, `memory_search` — complements Poke's own cloud personality & memory without duplicating it
+- **File & shell tools** — `read`, `write`, `edit`, `list`, `glob`, `grep`, `bash`, `webfetch`, `todo`
+- **Skills** — OpenClaw-style `SKILL.md` folders in `~/.config/pokeclaw/skills/` (plus bundled `macos-computer-use` skill). Catalog injected into Poke's context; full instructions load on demand via `load_skill`
+- **Doctor & Status** — `pokeclaw doctor` (and `/doctor` in TUI) checks Poke auth, workspace, native Swift helper, and macOS Accessibility & Screen Recording permissions
+- **Poke tunnel** — local MCP server + reverse tunnel with auto-reconnect, so Poke reaches your Mac securely from terminal or phone
 
 ## Quick start
 
@@ -56,11 +60,11 @@ description: One-liner for when to use this.
 
 See `examples/skills/morning-briefing/SKILL.md`. `/skills` in the TUI lists installed skills.
 
-## TUI commands
+## TUI & CLI commands
 
-`/help` `/tools` `/skills` `/config` `/tunnel` `/clear` `/exit` — Enter sends, Alt+Enter newline, Esc aborts, Ctrl+C quits.
+TUI: `/help` `/mode` `/doctor` `/memory` `/tools` `/skills` `/config` `/tunnel` `/clear` `/exit` — Enter sends, Alt+Enter newline, Esc aborts, Ctrl+C quits.
 
-`pokeclaw --print "do X"` for non-interactive single queries.
+CLI: `pokeclaw doctor`, `pokeclaw status`, `pokeclaw tunnel`, `pokeclaw setup`, `pokeclaw --print "do X"`.
 
 ## How it works
 

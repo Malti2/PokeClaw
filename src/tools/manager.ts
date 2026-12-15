@@ -9,7 +9,17 @@ import { createTodoTools, TodoStore } from "./todo";
 import { webfetchTool } from "./webfetch";
 import { writeTool } from "./write";
 import { screenshotTool } from "./screenshot";
-import { uiSnapshotTool, uiClickTool, uiTypeTool } from "./ui";
+import {
+  uiSnapshotTool,
+  uiClickTool,
+  uiTypeTool,
+  uiHotkeyTool,
+  uiScrollTool,
+  uiDragTool,
+  uiWaitTool,
+} from "./ui";
+import { macAppsTool, macWindowsTool, clipboardTool } from "./macos";
+import { createMemoryTools } from "./memory";
 import { createLoadSkillTool } from "./skill";
 import type { Skill } from "../skills/loader";
 import type { ToolContext, ToolDefinition, ToolResult } from "./types";
@@ -22,6 +32,8 @@ export interface ToolManagerOptions {
   disabledTools?: Set<string>;
   /** Loaded skills; enables the `load_skill` tool when non-empty. */
   skills?: Skill[];
+  /** PokeClaw local workspace directory; enables memory_read/write/search when set. */
+  workspaceDir?: string;
 }
 
 /**
@@ -48,8 +60,18 @@ export class ToolManager {
       uiSnapshotTool,
       uiClickTool,
       uiTypeTool,
+      uiHotkeyTool,
+      uiScrollTool,
+      uiDragTool,
+      uiWaitTool,
+      macAppsTool,
+      macWindowsTool,
+      clipboardTool,
       ...createTodoTools(this.todoStore),
     ];
+    if (opts.workspaceDir) {
+      defs.push(...createMemoryTools(opts.workspaceDir));
+    }
     if (opts.skills && opts.skills.length > 0) {
       defs.push(createLoadSkillTool(opts.skills));
     }

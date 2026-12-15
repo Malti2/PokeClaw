@@ -79,6 +79,7 @@ export class TunnelService {
     logger?: TunnelLogger;
     disabledTools?: Set<string>;
     skills?: Skill[];
+    workspaceDir?: string;
   } = {}) {
     this.logger = opts.logger ?? (() => {});
     this.permissionMode = opts.permissionMode ?? permissionModeOf(loadConfig());
@@ -86,6 +87,7 @@ export class TunnelService {
       onReplyToTerminal: (answer) => this.onReplyToTerminal?.(answer),
       disabledTools: opts.disabledTools,
       skills: opts.skills,
+      workspaceDir: opts.workspaceDir,
     });
   }
 
@@ -114,6 +116,10 @@ export class TunnelService {
 
   setPermissionMode(mode: PermissionMode): void {
     this.permissionMode = mode;
+  }
+
+  getPermissionMode(): PermissionMode {
+    return this.permissionMode;
   }
 
   /** Set by the TUI to render the device-login code as a proper screen. */

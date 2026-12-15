@@ -2,12 +2,14 @@
 import { Command } from "commander";
 import { render } from "ink";
 import React, { useState } from "react";
-import { TunnelService } from "./services/tunnel";
-import { AgentSession, DEFAULT_REPLY_TIMEOUT_MS } from "./agent/session";
+import { DEFAULT_REPLY_TIMEOUT_MS } from "./agent/session";
+import { createAgentStack } from "./agent/bootstrap";
 import { PokeClient } from "./poke/client";
 import { App } from "./tui/App";
 import { OnboardingScreen } from "./tui/Onboarding";
 import { runSetup } from "./setup";
+import { formatDoctorReport, runDoctorChecks } from "./doctor";
+import { listWorkspaceFiles } from "./workspace/workspace";
 import {
   getConfigValue,
   loadConfig,
@@ -20,19 +22,23 @@ const program = new Command();
 
 program
   .name("pokeclaw")
-  .version("0.1.0")
-  .description("Terminal coding assistant powered by Poke")
+  .version("0.2.0")
+  .description("OpenClaw-style macOS & terminal agent powered by Poke")
   .option("-p, --print <query>", "Non-interactive: send one query, print the answer, exit");
 
 program
   .command("tunnel")
-  .description("Start the Poke tunnel standalone (exposes local tools to Poke)")
+  .description("Start the Poke tunnel standalone (exposes local tools & macOS computer use to Poke)")
   .argument("[token]", "Login token override (falls back to Poke login / device flow)")
   .action(async (token: string | undefined) => {
     const ts = () => new Date().toISOString().slice(11, 19);
-    const tunnel = new TunnelService({ logger: (msg) => console.log(`[${ts()}] ${msg}`) });
-    // Non-interactive: approve tool calls automatically, but say so loudly.
+    const { tunnel } = createAgentStack({ logger: (msg) => console.log(`[${ts()}] ${msg}`) });
+    const mode = permissionModeOf(loadConfig());
     tunnel.setPermissionHandler(async ({ tool }) => {
+      if (mode === "readonly") {
+        console.error(`[tunnel] denying ${tool.name} (readonly mode)`);
+        return "deny";
+      }
       console.error(`[tunnel] auto-allowing ${tool.name} (non-interactive mode)`);
       return "allow";
     });
@@ -43,8 +49,33 @@ program
       await tunnel.stop().catch(() => {});
       process.exit(1);
     }
-    console.log("Tunnel connected. Press Ctrl+C to stop.");
+    console.log(`Tunnel connected (${tunnel.listTools().length} tools). Press Ctrl+C to stop.`);
     await new Promise(() => {});
+  });
+
+program
+  .command("doctor")
+  .description("Check Poke auth, local workspace, skills, and macOS Computer Use permissions")
+  .action(async () => {
+    const checks = await runDoctorChecks();
+    console.log(formatDoctorReport(checks));
+    const hasFail = checks.some((c) => c.status === "fail");
+    process.exit(hasFail ? 1 : 0);
+  });
+
+program
+  .command("status")
+  .description("Show PokeClaw config, workspace, tools, and skills summary")
+  .action(() => {
+    const cfg = loadConfig();
+    const stack = createAgentStack();
+    const files = listWorkspaceFiles(stack.workspaceDir);
+    console.log("PokeClaw Status");
+    console.log(`  Permission mode: ${permissionModeOf(cfg)}`);
+    console.log(`  Tools enabled:   ${stack.tunnel.listTools().length}`);
+    console.log(`  Skills loaded:   ${stack.skills.length}${stack.skills.length ? ` (${stack.skills.map((s) => s.name).join(", ")})` : ""}`);
+    console.log(`  Workspace:       ${stack.workspaceDir} (${files.join(", ") || "empty"})`);
+    console.log(`  Poke API key:    ${new PokeClient(cfg).hasApiKey() ? "configured" : "missing"}`);
   });
 
 program
@@ -59,7 +90,7 @@ const configCmd = program.command("config").description("Manage pokeclaw configu
 
 configCmd
   .command("set <key> <value>")
-  .description("Set a config value (keys: apiKey, baseUrl, permissionMode)")
+  .description("Set a config value (keys: apiKey, baseUrl, permissionMode, tools, skillsDirs, disabledSkills, workspaceDir)")
   .action((key: string, value: string) => {
     try {
       setConfigValue(key, value);
@@ -113,9 +144,6 @@ program.action(async () => {
     return;
   }
 
-  // Without a TTY we can't run the onboarding; the login device flow prints
-  // to the console, which would corrupt the Ink UI, so we bail out with
-  // instructions instead.
   if (!new PokeClient().hasApiKey() && !(process.stdin.isTTY && process.stdout.isTTY)) {
     console.error("No Poke API key found.");
     console.error("");
@@ -129,7 +157,9 @@ program.action(async () => {
 
 async function runPrint(query: string): Promise<void> {
   // Tunnel internals go to stderr so stdout carries only the answer.
-  const tunnel = new TunnelService({ logger: (msg) => console.error(`[tunnel] ${msg}`) });
+  const { tunnel, session } = createAgentStack({
+    logger: (msg) => console.error(`[tunnel] ${msg}`),
+  });
   const mode = permissionModeOf(loadConfig());
   tunnel.setPermissionHandler(async ({ tool }) => {
     if (mode === "readonly") {
@@ -147,7 +177,6 @@ async function runPrint(query: string): Promise<void> {
     }
   });
 
-  const session = new AgentSession(tunnel, new PokeClient());
   const controller = new AbortController();
   process.on("SIGINT", () => controller.abort());
   try {

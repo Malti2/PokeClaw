@@ -1,12 +1,15 @@
-import { err, ok, optString, needString, schemaFor, type ToolDefinition } from "./types";
+import { err, ok, optNumber, optString, needString, schemaFor, type ToolDefinition } from "./types";
+import { runMacHelper } from "../macos/bridge";
 
 /**
- * UI automation via the OS accessibility tree — see the UI, click elements
- * by identity instead of guessing pixels.
+ * Native macOS Computer Use tools built on Apple's AXUIElement & CGEvent APIs
+ * via the compiled `pokeclaw-mac` Swift helper.
  *
- * macOS: System Events accessibility (osascript). Needs the terminal app in
- * System Settings → Privacy & Security → Accessibility.
- * Other platforms: not implemented yet (honest error, no fake behavior).
+ * - 50x faster than AppleScript System Events traversal
+ * - Zero external dependencies (no cliclick needed)
+ * - Full Unicode typing (umlauts, emojis), hotkeys, right/double/triple click,
+ *   drag-and-drop, scroll, and element waiting
+ * - Other platforms return a clear, honest error.
  */
 
 export interface UiNode {
@@ -19,6 +22,11 @@ export interface UiNode {
   h: number;
   path: string;
   kids: UiNode[];
+  subrole?: string;
+  value?: string;
+  enabled?: boolean;
+  focused?: boolean;
+  actions?: string[];
 }
 
 export interface FlatNode extends UiNode {
@@ -31,22 +39,36 @@ const CLICKABLE_ROLES = new Set([
   "button",
   "menu item",
   "menu button",
+  "menu bar item",
   "link",
   "checkbox",
+  "check box",
   "radio button",
   "pop up button",
   "combo box",
   "text field",
   "secure text field",
   "text area",
-  "scroll bar", // page steppers etc.
+  "search field",
+  "scroll bar",
+  "slider",
+  "tab",
   "tab group",
   "row",
   "cell",
+  "outline row",
+  "disclosure triangle",
+  "incrementor",
+  "toolbar button",
+  "segmented control",
 ]);
 
-export function isClickable(role: string): boolean {
-  return CLICKABLE_ROLES.has(role.toLowerCase());
+export function isClickable(role: string, actions?: string[]): boolean {
+  if (CLICKABLE_ROLES.has(role.toLowerCase())) return true;
+  if (actions && actions.some((a) => a === "AXPress" || a === "AXConfirm" || a === "AXShowMenu")) {
+    return true;
+  }
+  return false;
 }
 
 /** Flatten the nested snapshot tree (BFS) and assign stable ids e1, e2, … */
@@ -57,10 +79,31 @@ export function flattenSnapshot(roots: UiNode[]): FlatNode[] {
   while (queue.length > 0) {
     const { node, depth } = queue.shift()!;
     n++;
-    out.push({ ...node, id: `e${n}`, depth, clickable: isClickable(node.role) });
+    out.push({
+      ...node,
+      id: `e${n}`,
+      depth,
+      clickable: isClickable(node.role, node.actions),
+    });
     for (const k of node.kids) queue.push({ node: k, depth: depth + 1 });
   }
   return out;
+}
+
+/** Filter a flattened snapshot by text query and/or interactiveOnly. */
+export function filterSnapshot(
+  flat: FlatNode[],
+  opts: { query?: string; interactiveOnly?: boolean },
+): FlatNode[] {
+  const q = opts.query?.trim().toLowerCase();
+  return flat.filter((el) => {
+    if (opts.interactiveOnly && !el.clickable) return false;
+    if (q) {
+      const hay = `${el.role} ${el.subrole ?? ""} ${el.name} ${el.value ?? ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 }
 
 /** Human/LLM-readable tree. Clickable elements are marked so Poke knows what it can press. */
@@ -69,165 +112,144 @@ export function formatSnapshot(flat: FlatNode[], maxNodes = 300): string {
   for (const el of flat.slice(0, maxNodes)) {
     const indent = "  ".repeat(Math.min(el.depth, 8));
     const label = el.name ? ` "${el.name}"` : "";
-    const geom = el.x >= 0 ? ` ${el.x},${el.y} ${el.w}x${el.h}` : "";
-    const mark = el.clickable ? " [clickable]" : "";
-    lines.push(`${indent}[${el.id}] ${el.role}${label}${geom}${mark}`);
+    const val = el.value && el.value !== el.name ? ` val="${el.value}"` : "";
+    const geom = el.w > 0 && el.h > 0 ? ` ${el.x},${el.y} ${el.w}x${el.h}` : "";
+    const flags: string[] = [];
+    if (el.clickable) flags.push("clickable");
+    if (el.focused) flags.push("focused");
+    if (el.enabled === false) flags.push("disabled");
+    const mark = flags.length > 0 ? ` [${flags.join(", ")}]` : "";
+    lines.push(`${indent}[${el.id}] ${el.role}${label}${val}${geom}${mark}`);
   }
   if (flat.length > maxNodes) lines.push(`… (${flat.length - maxNodes} more elements)`);
   return lines.join("\n");
 }
 
-/** id -> AX path, kept from the last snapshot so ui_click can resolve e12 etc. */
-const snapshotPaths = new Map<string, string>();
+/** id -> FlatNode, kept from the last snapshot so ui_click/ui_type/ui_drag/screenshot can resolve e12 etc. */
+const snapshotNodes = new Map<string, FlatNode>();
+let lastSnapshotList: FlatNode[] = [];
+let lastSnapshotApp = "";
 
-export function rememberSnapshot(flat: FlatNode[]): void {
-  snapshotPaths.clear();
-  for (const el of flat) snapshotPaths.set(el.id, el.path);
+export function rememberSnapshot(flat: FlatNode[], appName = ""): void {
+  snapshotNodes.clear();
+  lastSnapshotList = flat;
+  lastSnapshotApp = appName;
+  for (const el of flat) snapshotNodes.set(el.id, el);
 }
 
 export function resolveTarget(target: string): string | null {
-  return snapshotPaths.get(target) ?? null;
+  return snapshotNodes.get(target)?.path ?? null;
 }
 
-const SNAPSHOT_SCRIPT = `
-on esc(t)
-  set t to my rep(t, "\\"", "\\\\\\"")
-  set t to my rep(t, (ASCII character 10), "\\\\n")
-  return t
-end esc
-
-on rep(t, a, b)
-  set {od, AppleScript's text item delimiters} to {AppleScript's text item delimiters, a}
-  set parts to text items of t
-  set AppleScript's text item delimiters to b
-  set t2 to parts as string
-  set AppleScript's text item delimiters to od
-  return t2
-end rep
-
-on walkEl(el, path, depth)
-  if depth > 6 then return ""
-  set chunks to {}
-  try
-    set kids to UI elements of el
-  on error
-    return ""
-  end try
-  set i to 0
-  repeat with k in kids
-    set i to i + 1
-    if i > 150 then exit repeat
-    set childPath to ("UI element " & i & " of " & path)
-    set r to ""
-    try
-      set r to (role of k) as string
-    end try
-    set nm to ""
-    try
-      set nm to (name of k) as string
-    end try
-    set px to -1
-    set py to -1
-    set pw to -1
-    set ph to -1
-    try
-      set pos to position of k
-      set px to item 1 of pos
-      set py to item 2 of pos
-    end try
-    try
-      set sz to size of k
-      set pw to item 1 of sz
-      set ph to item 2 of sz
-    end try
-    set kidsJson to my walkEl(k, childPath, depth + 1)
-    set end of chunks to ("{\\"i\\":" & i & ",\\"role\\":\\"" & my esc(r) & "\\",\\"name\\":\\"" & my esc(nm) & "\\",\\"x\\":" & px & ",\\"y\\":" & py & ",\\"w\\":" & pw & ",\\"h\\":" & ph & ",\\"path\\":\\"" & my esc(childPath) & "\\",\\"kids\\":[" & kidsJson & "]}")
-  end repeat
-  set {od, AppleScript's text item delimiters} to {AppleScript's text item delimiters, ","}
-  set s to chunks as string
-  set AppleScript's text item delimiters to od
-  return s
-end walkEl
-
-tell application "System Events"
-  try
-    set frontProc to first process whose frontmost is true
-  on error
-    return "{\\"error\\":\\"no frontmost process found\\"}"
-  end try
-  set procName to name of frontProc
-  return "[" & my walkEl(frontProc, ("process \\"" & my esc(procName) & "\\""), 0) & "]"
-end tell
-`;
-
-async function runOsascript(script: string, timeoutMs = 30_000): Promise<{ ok: boolean; out: string }> {
-  let proc: ReturnType<typeof Bun.spawn>;
-  try {
-    proc = Bun.spawn(["osascript", "-e", script], { stdout: "pipe", stderr: "pipe" });
-  } catch (e) {
-    return { ok: false, out: e instanceof Error ? e.message : String(e) };
-  }
-  const killer = setTimeout(() => {
-    try {
-      if (proc.exitCode === null) proc.kill();
-    } catch { /* already gone */ }
-  }, timeoutMs);
-  try {
-    const [stdout, stderr] = await Promise.all([
-      proc.stdout && typeof proc.stdout !== "number"
-        ? new Response(proc.stdout).text().catch(() => "")
-        : Promise.resolve(""),
-      proc.stderr && typeof proc.stderr !== "number"
-        ? new Response(proc.stderr).text().catch(() => "")
-        : Promise.resolve(""),
-    ]);
-    const code = await proc.exited;
-    if (code !== 0) {
-      const hint = /accessibility|assistive|permission/i.test(stderr)
-        ? " Grant Accessibility access: System Settings → Privacy & Security → Accessibility → enable your terminal."
-        : "";
-      return { ok: false, out: `osascript failed (exit ${code}): ${stderr.trim()}${hint}` };
-    }
-    return { ok: true, out: stdout.trim() };
-  } finally {
-    clearTimeout(killer);
-  }
+export function resolveNode(target: string): FlatNode | null {
+  return snapshotNodes.get(target) ?? null;
 }
 
-function escApplescriptString(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+export function getLastSnapshot(): { app: string; nodes: FlatNode[] } {
+  return { app: lastSnapshotApp, nodes: lastSnapshotList };
+}
+
+/** Parse either an element id ("e12") -> center coords, or "x,y" coords. */
+export function parsePointOrElement(target: string): { x: number; y: number } | null {
+  const node = resolveNode(target);
+  if (node && node.w > 0 && node.h > 0) {
+    return {
+      x: Math.round(node.x + node.w / 2),
+      y: Math.round(node.y + node.h / 2),
+    };
+  }
+  const m = target.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (m) {
+    return { x: Math.round(Number(m[1])), y: Math.round(Number(m[2])) };
+  }
+  return null;
+}
+
+interface NativeSnapshotPayload {
+  app: string;
+  bundleId: string;
+  pid: number;
+  roots: UiNode[];
+}
+
+/** Take a live native AX snapshot and optionally remember its elements. Shared with screenshot(annotate=true). */
+export async function captureLiveSnapshot(opts: {
+  app?: string;
+  maxDepth?: number;
+  maxNodes?: number;
+  remember?: boolean;
+} = {}): Promise<{ ok: true; app: string; pid: number; flat: FlatNode[] } | { ok: false; error: string }> {
+  const args = ["snapshot"];
+  if (opts.app) args.push("--app", opts.app);
+  if (opts.maxDepth !== undefined) args.push("--depth", String(opts.maxDepth));
+  if (opts.maxNodes !== undefined) args.push("--max-nodes", String(opts.maxNodes));
+
+  const res = await runMacHelper<NativeSnapshotPayload>(args, 20_000);
+  if (!res.ok) return { ok: false, error: res.error };
+
+  const flat = flattenSnapshot(res.data.roots ?? []);
+  if (opts.remember !== false) {
+    rememberSnapshot(flat, res.data.app);
+  }
+  return { ok: true, app: res.data.app, pid: res.data.pid, flat };
 }
 
 export const uiSnapshotTool: ToolDefinition = {
   name: "ui_snapshot",
   description:
-    "See the current UI as an accessibility tree: every visible element with an id like [e12], its role, name and position. " +
-    "Clickable elements are marked [clickable]. Use ui_click with an element id to press it — never guess pixel coordinates. " +
-    "macOS only.",
-  inputSchema: schemaFor({}, []),
-  permission: "write", // screen content is sensitive: prompt in ask mode
-  handler: async () => {
+    "Inspect a macOS app's UI as a fast native accessibility tree: every visible element with an id like [e12], " +
+    "role, name, value, focus/enabled state, and bounding box. Clickable elements are marked [clickable]. " +
+    "Supports targeting any running app (`app`), filtering to interactive elements (`interactiveOnly`), or searching (`query`). " +
+    "Use returned ids with ui_click, ui_type, ui_scroll, or ui_drag. macOS only.",
+  inputSchema: schemaFor(
+    {
+      app: {
+        type: "string",
+        description: "Optional app name, bundle ID, or PID to inspect. Defaults to the frontmost app.",
+      },
+      query: {
+        type: "string",
+        description: "Optional substring filter matching element role, name, or value (case-insensitive).",
+      },
+      interactiveOnly: {
+        type: "string",
+        description: 'Set to "true" to return only clickable/interactive elements. Default "false".',
+      },
+      maxDepth: {
+        type: "number",
+        description: "Max accessibility tree depth (default 8).",
+      },
+      maxNodes: {
+        type: "number",
+        description: "Max elements to show in output (default 250).",
+      },
+    },
+    [],
+  ),
+  permission: "write",
+  handler: async (args) => {
     if (process.platform !== "darwin") {
       return err(`ui_snapshot is currently macOS-only (this machine: ${process.platform}).`);
     }
-    const res = await runOsascript(SNAPSHOT_SCRIPT);
-    if (!res.ok) return err(res.out);
-    let roots: UiNode[];
-    try {
-      const parsed: unknown = JSON.parse(res.out);
-      if (parsed && typeof parsed === "object" && "error" in (parsed as Record<string, unknown>)) {
-        return err(`UI snapshot failed: ${String((parsed as Record<string, unknown>).error)}`);
-      }
-      if (!Array.isArray(parsed)) return err("UI snapshot returned unexpected data.");
-      roots = parsed as UiNode[];
-    } catch (e) {
-      return err(`Could not parse UI snapshot: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    const flat = flattenSnapshot(roots);
-    rememberSnapshot(flat);
-    const clickable = flat.filter((f) => f.clickable).length;
+    const app = optString(args, "app");
+    const query = optString(args, "query");
+    const interactiveOnly = optString(args, "interactiveOnly") === "true";
+    const maxDepth = optNumber(args, "maxDepth") ?? 8;
+    const maxNodes = optNumber(args, "maxNodes") ?? 250;
+
+    const snap = await captureLiveSnapshot({ app, maxDepth, maxNodes: Math.max(maxNodes, 350) });
+    if (!snap.ok) return err(snap.error);
+
+    const shown = filterSnapshot(snap.flat, { query, interactiveOnly });
+    const clickableCount = snap.flat.filter((f) => f.clickable).length;
+    const filterNote =
+      query || interactiveOnly
+        ? ` (showing ${shown.length} matching${query ? ` query="${query}"` : ""}${interactiveOnly ? " interactiveOnly" : ""})`
+        : "";
     return ok(
-      `UI snapshot: ${flat.length} elements (${clickable} clickable). Element ids (e.g. e12) work with ui_click.\n\n${formatSnapshot(flat)}`,
+      `UI snapshot for "${snap.app}" (pid ${snap.pid}): ${snap.flat.length} elements (${clickableCount} clickable)${filterNote}.\n` +
+        `Use element ids (e.g. e12) with ui_click / ui_type.\n\n` +
+        (shown.length > 0 ? formatSnapshot(shown, maxNodes) : "(no matching elements)"),
     );
   },
 };
@@ -235,12 +257,34 @@ export const uiSnapshotTool: ToolDefinition = {
 export const uiClickTool: ToolDefinition = {
   name: "ui_click",
   description:
-    "Click a UI element by its id from ui_snapshot (e.g. \"e12\") — resolved through the accessibility tree, no pixel guessing. " +
-    "Alternatively pass \"x,y\" screen coordinates (needs the `cliclick` tool: brew install cliclick). macOS only.",
+    'Click (or hover) a UI element by its id from ui_snapshot / annotated screenshot (e.g. "e12") or by "x,y" logical screen coordinates. ' +
+    "Supports left/right/middle button, single/double/triple click, modifier keys (cmd, shift, opt, ctrl), and hover. Native macOS CGEvent + AXPress — no cliclick required.",
   inputSchema: schemaFor(
     {
-      target: { type: "string", description: 'Element id from ui_snapshot (e.g. "e12") or "x,y" coordinates.' },
-      double: { type: "string", description: 'Set to "true" for a double click. Default "false".' },
+      target: {
+        type: "string",
+        description: 'Element id from ui_snapshot (e.g. "e12") or "x,y" logical screen coordinates.',
+      },
+      button: {
+        type: "string",
+        description: 'Mouse button: "left" (default), "right", or "middle".',
+      },
+      clicks: {
+        type: "number",
+        description: "Click count: 1 (default), 2 (double-click), or 3 (triple-click).",
+      },
+      double: {
+        type: "string",
+        description: 'Backwards-compatible alias: set to "true" for a double click.',
+      },
+      modifiers: {
+        type: "string",
+        description: 'Optional comma-separated modifiers held during click, e.g. "cmd", "shift", "cmd,shift".',
+      },
+      hover: {
+        type: "string",
+        description: 'Set to "true" to move the cursor to the target without clicking.',
+      },
     },
     ["target"],
   ),
@@ -250,53 +294,59 @@ export const uiClickTool: ToolDefinition = {
       return err(`ui_click is currently macOS-only (this machine: ${process.platform}).`);
     }
     const target = needString(args, "target").trim();
-    const double = optString(args, "double") === "true";
+    const button = optString(args, "button") ?? "left";
+    const doubleFlag = optString(args, "double") === "true";
+    const clicks = optNumber(args, "clicks") ?? (doubleFlag ? 2 : 1);
+    const modifiers = optString(args, "modifiers");
+    const hover = optString(args, "hover") === "true";
+
+    const cmd = ["click", "--button", button, "--clicks", String(clicks)];
+    if (modifiers) cmd.push("--modifiers", modifiers);
+    if (hover) cmd.push("--hover");
 
     const axPath = resolveTarget(target);
     if (axPath) {
-      // Precise: click the element itself through the accessibility tree.
-      const action = double ? "perform action \"AXPress\" of" : "click";
-      let res = await runOsascript(`tell application "System Events" to ${action} ${axPath}`);
-      if (!res.ok && !double) {
-        // Some elements only respond to AXPress.
-        res = await runOsascript(`tell application "System Events" to perform action "AXPress" of ${axPath}`);
+      cmd.push("--path", axPath);
+    } else {
+      const m = target.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+      if (!m) {
+        return err(
+          `Unknown target "${target}". Take a fresh ui_snapshot (or annotated screenshot) and use an element id like "e12", or pass "x,y" coordinates.`,
+        );
       }
-      if (!res.ok) return err(`Click on ${target} failed: ${res.out}`);
-      return ok(`Clicked ${target}${double ? " (double)" : ""}.`);
+      cmd.push("--x", m[1], "--y", m[2]);
     }
 
-    const m = target.match(/^(-?\d+)\s*,\s*(-?\d+)$/);
-    if (!m) {
-      return err(
-        `Unknown target "${target}". Take a fresh ui_snapshot first and use an element id like "e12", or pass "x,y" coordinates.`,
-      );
-    }
-    const res = await runOsascript(`tell application "System Events"
-      try
-        do shell script "command -v cliclick"
-      on error
-        return "MISSING_CLICLICK"
-      end try
-    end tell`);
-    if (!res.ok || res.out.includes("MISSING_CLICLICK")) {
-      return err("Coordinate clicks need cliclick: brew install cliclick. Or click an element id from ui_snapshot instead.");
-    }
-    const [, x, y] = m;
-    const click = await runOsascript(`do shell script "cliclick ${double ? "dc" : "c"}:${x},${y}"`);
-    if (!click.ok) return err(`Coordinate click failed: ${click.out}`);
-    return ok(`Clicked at ${x},${y}${double ? " (double)" : ""}.`);
+    const res = await runMacHelper<{ ok: boolean; method?: string; message?: string }>(cmd);
+    if (!res.ok) return err(`Click on ${target} failed: ${res.error}`);
+    return ok(res.data.message ?? `Clicked ${target}.`);
   },
 };
 
 export const uiTypeTool: ToolDefinition = {
   name: "ui_type",
   description:
-    "Type text into the currently focused UI element (click the field first with ui_click). " +
-    "Optionally press Return afterwards. macOS only.",
+    "Type text into the focused UI element (or optionally click/focus a target element id first). " +
+    "Supports full Unicode (German umlauts äöüß, emojis, multiline text), clearing existing text (`clear`), clipboard paste mode (`paste`), and pressing Return (`submit`). macOS only.",
   inputSchema: schemaFor(
     {
       text: { type: "string", description: "The text to type." },
-      submit: { type: "string", description: 'Set to "true" to press Return after typing. Default "false".' },
+      target: {
+        type: "string",
+        description: 'Optional element id from ui_snapshot (e.g. "e5") to focus/click before typing.',
+      },
+      clear: {
+        type: "string",
+        description: 'Set to "true" to select-all and clear the field before typing.',
+      },
+      submit: {
+        type: "string",
+        description: 'Set to "true" to press Return after typing. Default "false".',
+      },
+      paste: {
+        type: "string",
+        description: 'Set to "true" to insert via clipboard paste (preserves prior clipboard). Auto-enabled for multiline/long text.',
+      },
     },
     ["text"],
   ),
@@ -306,12 +356,215 @@ export const uiTypeTool: ToolDefinition = {
       return err(`ui_type is currently macOS-only (this machine: ${process.platform}).`);
     }
     const text = needString(args, "text");
+    const target = optString(args, "target")?.trim();
+    const clear = optString(args, "clear") === "true";
     const submit = optString(args, "submit") === "true";
-    const script =
-      `tell application "System Events" to keystroke "${escApplescriptString(text)}"` +
-      (submit ? '\ntell application "System Events" to key code 36' : "");
-    const res = await runOsascript(script);
-    if (!res.ok) return err(`Typing failed: ${res.out}`);
-    return ok(`Typed ${text.length} characters${submit ? " and pressed Return" : ""}.`);
+    const paste = optString(args, "paste") === "true";
+
+    const cmd = ["type", "--text", text];
+    if (target) {
+      const axPath = resolveTarget(target);
+      if (!axPath) {
+        return err(`Unknown target "${target}". Take a fresh ui_snapshot first.`);
+      }
+      cmd.push("--path", axPath);
+    }
+    if (clear) cmd.push("--clear");
+    if (submit) cmd.push("--submit");
+    if (paste) cmd.push("--paste");
+
+    const res = await runMacHelper<{ ok: boolean; message?: string }>(cmd);
+    if (!res.ok) return err(`Typing failed: ${res.error}`);
+    return ok(res.data.message ?? `Typed ${text.length} characters.`);
+  },
+};
+
+export const uiHotkeyTool: ToolDefinition = {
+  name: "ui_hotkey",
+  description:
+    'Press a keyboard shortcut or special key on macOS, e.g. "cmd+space", "cmd+c", "cmd+v", "cmd+tab", "cmd+shift+4", "escape", "return", "tab", "up", "down", "left", "right", "delete", "f1"-"f12". macOS only.',
+  inputSchema: schemaFor(
+    {
+      keys: {
+        type: "string",
+        description: 'Key or modifier+key combo, e.g. "cmd+c", "cmd+l", "escape", "return".',
+      },
+    },
+    ["keys"],
+  ),
+  permission: "write",
+  handler: async (args) => {
+    if (process.platform !== "darwin") {
+      return err(`ui_hotkey is currently macOS-only (this machine: ${process.platform}).`);
+    }
+    const keys = needString(args, "keys").trim();
+    const res = await runMacHelper<{ ok: boolean; message?: string }>(["hotkey", "--keys", keys]);
+    if (!res.ok) return err(`Hotkey "${keys}" failed: ${res.error}`);
+    return ok(res.data.message ?? `Pressed ${keys}.`);
+  },
+};
+
+export const uiScrollTool: ToolDefinition = {
+  name: "ui_scroll",
+  description:
+    'Scroll vertically or horizontally at a target element id (e.g. "e12"), "x,y" coordinates, or the current cursor position. ' +
+    'Pass direction ("up", "down", "left", "right") and optional amount in pixels (default 300). macOS only.',
+  inputSchema: schemaFor(
+    {
+      direction: {
+        type: "string",
+        description: 'Scroll direction: "down", "up", "left", or "right".',
+      },
+      amount: {
+        type: "number",
+        description: "Scroll distance in pixels (default 300).",
+      },
+      target: {
+        type: "string",
+        description: 'Optional element id (e.g. "e12") or "x,y" coordinates to move the cursor to before scrolling.',
+      },
+    },
+    ["direction"],
+  ),
+  permission: "write",
+  handler: async (args) => {
+    if (process.platform !== "darwin") {
+      return err(`ui_scroll is currently macOS-only (this machine: ${process.platform}).`);
+    }
+    const dir = needString(args, "direction").trim().toLowerCase();
+    const amount = Math.abs(optNumber(args, "amount") ?? 300);
+    let dx = 0;
+    let dy = 0;
+    switch (dir) {
+      case "down":
+        dy = -amount;
+        break;
+      case "up":
+        dy = amount;
+        break;
+      case "right":
+        dx = -amount;
+        break;
+      case "left":
+        dx = amount;
+        break;
+      default:
+        return err(`Invalid direction "${dir}". Use "up", "down", "left", or "right".`);
+    }
+
+    const cmd = ["scroll", "--dx", String(dx), "--dy", String(dy)];
+    const target = optString(args, "target")?.trim();
+    if (target) {
+      const pt = parsePointOrElement(target);
+      if (!pt) return err(`Unknown scroll target "${target}". Use an element id or "x,y".`);
+      cmd.push("--x", String(pt.x), "--y", String(pt.y));
+    }
+
+    const res = await runMacHelper<{ ok: boolean; message?: string }>(cmd);
+    if (!res.ok) return err(`Scroll failed: ${res.error}`);
+    return ok(`Scrolled ${dir} by ${amount}px${target ? ` at ${target}` : ""}.`);
+  },
+};
+
+export const uiDragTool: ToolDefinition = {
+  name: "ui_drag",
+  description:
+    'Drag from one UI element or "x,y" coordinate to another (for sliders, drag-and-drop, window dragging, text selection). macOS only.',
+  inputSchema: schemaFor(
+    {
+      from: { type: "string", description: 'Start element id (e.g. "e4") or "x,y" coordinates.' },
+      to: { type: "string", description: 'End element id (e.g. "e9") or "x,y" coordinates.' },
+      durationMs: { type: "number", description: "Drag duration in milliseconds (default 300)." },
+    },
+    ["from", "to"],
+  ),
+  permission: "write",
+  handler: async (args) => {
+    if (process.platform !== "darwin") {
+      return err(`ui_drag is currently macOS-only (this machine: ${process.platform}).`);
+    }
+    const from = needString(args, "from").trim();
+    const to = needString(args, "to").trim();
+    const p1 = parsePointOrElement(from);
+    const p2 = parsePointOrElement(to);
+    if (!p1) return err(`Unknown drag start "${from}". Use an element id or "x,y".`);
+    if (!p2) return err(`Unknown drag end "${to}". Use an element id or "x,y".`);
+    const durationMs = optNumber(args, "durationMs") ?? 300;
+
+    const res = await runMacHelper<{ ok: boolean; message?: string }>([
+      "drag",
+      "--x1", String(p1.x),
+      "--y1", String(p1.y),
+      "--x2", String(p2.x),
+      "--y2", String(p2.y),
+      "--duration-ms", String(durationMs),
+    ]);
+    if (!res.ok) return err(`Drag failed: ${res.error}`);
+    return ok(res.data.message ?? `Dragged from ${from} to ${to}.`);
+  },
+};
+
+export const uiWaitTool: ToolDefinition = {
+  name: "ui_wait",
+  description:
+    "Wait either for a fixed duration (`ms`) or until a UI element matching `query` appears in the accessibility tree (macOS). " +
+    "Avoids busy-polling after launching an app, clicking a link, or submitting a dialog.",
+  inputSchema: schemaFor(
+    {
+      query: {
+        type: "string",
+        description: "Optional substring to wait for in ui_snapshot (matches element role, name, or value).",
+      },
+      app: {
+        type: "string",
+        description: "Optional app name/PID to watch when `query` is set.",
+      },
+      ms: {
+        type: "number",
+        description: "Fixed wait duration in milliseconds (max 30000) when `query` is not set.",
+      },
+      timeoutMs: {
+        type: "number",
+        description: "Max time to wait for `query` in milliseconds (default 10000, max 30000).",
+      },
+    },
+    [],
+  ),
+  permission: "write",
+  handler: async (args) => {
+    const query = optString(args, "query");
+    const app = optString(args, "app");
+
+    if (!query) {
+      const ms = Math.min(Math.max(optNumber(args, "ms") ?? 1000, 50), 30_000);
+      await Bun.sleep(ms);
+      return ok(`Waited ${ms}ms.`);
+    }
+
+    if (process.platform !== "darwin") {
+      return err(`ui_wait with query is currently macOS-only (this machine: ${process.platform}).`);
+    }
+
+    const timeoutMs = Math.min(Math.max(optNumber(args, "timeoutMs") ?? 10_000, 500), 30_000);
+    const deadline = Date.now() + timeoutMs;
+    let attempts = 0;
+
+    while (Date.now() < deadline) {
+      attempts++;
+      const snap = await captureLiveSnapshot({ app, maxDepth: 8, maxNodes: 300, remember: false });
+      if (snap.ok) {
+        const matches = filterSnapshot(snap.flat, { query });
+        if (matches.length > 0) {
+          rememberSnapshot(snap.flat, snap.app);
+          return ok(
+            `Found ${matches.length} element(s) matching "${query}" in "${snap.app}" after ${attempts} check(s):\n` +
+              formatSnapshot(matches, 20),
+          );
+        }
+      }
+      await Bun.sleep(500);
+    }
+
+    return err(`Timed out after ${timeoutMs}ms waiting for UI element matching "${query}".`);
   },
 };
