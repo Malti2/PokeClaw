@@ -7,6 +7,7 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const FETCH_TIMEOUT_MS = 5000;
 
 export interface UpdateResult {
+  ok: boolean;
   checked: boolean;
   updated: boolean;
   fromSha?: string;
@@ -66,16 +67,17 @@ function recordCheckStamp(now = Date.now()): void {
 export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {}): UpdateResult {
   const repoDir = opts.repoDir ?? resolveRepoRoot();
   if (!existsSync(join(repoDir, ".git"))) {
-    return { checked: false, updated: false, message: "Not a git checkout; skipping auto-update." };
+    return { ok: false, checked: false, updated: false, message: "Not a git checkout; skipping auto-update." };
   }
 
   if (!opts.force && shouldThrottleCheck()) {
-    return { checked: false, updated: false, message: "Recently checked for updates." };
+    return { ok: true, checked: false, updated: false, message: "Recently checked for updates." };
   }
 
   const branchRes = runSync(["git", "rev-parse", "--abbrev-ref", "HEAD"], repoDir, 3000);
   if (!branchRes.ok || branchRes.stdout !== "main") {
     return {
+      ok: false,
       checked: false,
       updated: false,
       message: `On branch "${branchRes.stdout || "unknown"}" (auto-update only runs on main).`,
@@ -85,6 +87,7 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
   const statusRes = runSync(["git", "status", "--porcelain"], repoDir, 3000);
   if (!statusRes.ok || statusRes.stdout.length > 0) {
     return {
+      ok: false,
       checked: false,
       updated: false,
       message: "Working tree has local changes; skipping update to avoid overwriting them.",
@@ -96,6 +99,7 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
   const fetchRes = runSync(["git", "fetch", "origin", "main", "--quiet"], repoDir, FETCH_TIMEOUT_MS);
   if (!fetchRes.ok) {
     return {
+      ok: false,
       checked: true,
       updated: false,
       message: `Could not reach origin/main${fetchRes.stderr ? `: ${fetchRes.stderr}` : " (offline?)"}.`,
@@ -105,13 +109,15 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
   const behindRes = runSync(["git", "rev-list", "--count", "HEAD..origin/main"], repoDir, 3000);
   const behind = Number(behindRes.stdout);
   if (!behindRes.ok || !Number.isFinite(behind) || behind <= 0) {
-    return { checked: true, updated: false, message: "PokeClaw is already up to date." };
+    return { ok: true, checked: true, updated: false, message: "PokeClaw is already up to date." };
   }
 
-  const fromSha = runSync(["git", "rev-parse", "--short", "HEAD"], repoDir, 3000).stdout;
+  const fromFullSha = runSync(["git", "rev-parse", "HEAD"], repoDir, 3000).stdout;
+  const fromSha = fromFullSha.slice(0, 7);
   const pullRes = runSync(["git", "pull", "--ff-only", "origin", "main"], repoDir, 20_000);
   if (!pullRes.ok) {
     return {
+      ok: false,
       checked: true,
       updated: false,
       fromSha,
@@ -121,11 +127,24 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
 
   const toSha = runSync(["git", "rev-parse", "--short", "HEAD"], repoDir, 3000).stdout;
 
-  // Refresh dependencies and keep lockfile clean so future pulls never conflict.
-  runSync(["bun", "install", "--silent"], repoDir, 60_000);
+  // Refresh dependencies; if install fails, roll back the clean tree so PokeClaw remains runnable.
+  const installRes = runSync(["bun", "install", "--silent"], repoDir, 60_000);
+  if (!installRes.ok) {
+    if (fromFullSha) {
+      runSync(["git", "reset", "--hard", fromFullSha], repoDir, 5000);
+    }
+    return {
+      ok: false,
+      checked: true,
+      updated: false,
+      fromSha,
+      message: `Dependency install failed after pulling ${toSha}; rolled back to ${fromSha}: ${installRes.stderr || "bun install failed"}`,
+    };
+  }
   runSync(["git", "checkout", "--", "bun.lock"], repoDir, 5000);
 
   return {
+    ok: true,
     checked: true,
     updated: true,
     fromSha,
@@ -136,7 +155,7 @@ export function checkAndUpdate(opts: { force?: boolean; repoDir?: string } = {})
 
 /**
  * Runs a fast, rate-limited auto-update before starting the interactive TUI.
- * Returns true if an update was applied and the caller should re-exec the new code.
+ * Returns the UpdateResult if an update was applied and the caller should re-exec the new code.
  */
 export function maybeAutoUpdateOnStartup(): UpdateResult | null {
   if (process.env.POKECLAW_NO_AUTO_UPDATE === "1") return null;

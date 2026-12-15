@@ -93,7 +93,7 @@ program
   .action(() => {
     const res = checkAndUpdate({ force: true });
     console.log(res.message);
-    process.exit(res.checked || res.updated ? 0 : 1);
+    process.exit(res.ok ? 0 : 1);
   });
 
 const configCmd = program.command("config").description("Manage pokeclaw configuration");
