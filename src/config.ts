@@ -19,13 +19,16 @@ export interface PokeClawConfig {
   skillsDirs?: string[];
   /** Skill names to disable. */
   disabledSkills?: string[];
+  /** Override for the PokeClaw local workspace directory (MACHINE.md, POKECLAW.md, MEMORY.md). */
+  workspaceDir?: string;
 }
 
 export const CONFIG_DIR = join(homedir(), ".config", "pokeclaw");
 export const CONFIG_PATH = join(CONFIG_DIR, "config.json");
 export const DEFAULT_SKILLS_DIR = join(CONFIG_DIR, "skills");
+export const DEFAULT_WORKSPACE_DIR = join(CONFIG_DIR, "workspace");
 
-const VALID_KEYS = ["apiKey", "baseUrl", "permissionMode", "tools", "skillsDirs", "disabledSkills"] as const;
+const VALID_KEYS = ["apiKey", "baseUrl", "permissionMode", "tools", "skillsDirs", "disabledSkills", "workspaceDir"] as const;
 export type ConfigKey = (typeof VALID_KEYS)[number];
 
 function isStringRecord(v: unknown): v is Record<string, boolean> {
@@ -49,6 +52,7 @@ function sanitize(raw: unknown): PokeClawConfig {
   if (isStringRecord(c.tools)) out.tools = { ...c.tools };
   if (isStringArray(c.skillsDirs)) out.skillsDirs = [...c.skillsDirs];
   if (isStringArray(c.disabledSkills)) out.disabledSkills = [...c.disabledSkills];
+  if (typeof c.workspaceDir === "string" && c.workspaceDir.length > 0) out.workspaceDir = c.workspaceDir;
   return out;
 }
 
@@ -123,4 +127,11 @@ export function permissionModeOf(cfg: PokeClawConfig): PermissionMode {
 export function baseUrlOf(cfg: PokeClawConfig): string {
   const raw = cfg.baseUrl ?? process.env.POKE_API ?? "https://poke.com/api/v1";
   return raw.replace(/\/+$/, "");
+}
+
+/** Local PokeClaw workspace directory (MACHINE.md, POKECLAW.md, MEMORY.md, memory/). */
+export function workspaceDirOf(cfg: PokeClawConfig): string {
+  const raw = cfg.workspaceDir?.trim();
+  if (!raw) return DEFAULT_WORKSPACE_DIR;
+  return raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw;
 }

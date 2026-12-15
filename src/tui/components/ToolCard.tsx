@@ -25,6 +25,43 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
       return `Bash: ${s(args.command)}`;
     case "webfetch":
       return `Fetch ${s(args.url)}`;
+    case "screenshot": {
+      const scope = args.app
+        ? ` (${s(args.app)})`
+        : args.region
+          ? ` (${s(args.region)})`
+          : "";
+      const ann = args.annotate === "true" ? " [annotated]" : "";
+      return `Screenshot${scope}${ann}`;
+    }
+    case "ui_snapshot":
+      return `UI snapshot${args.app ? ` (${s(args.app)})` : ""}${args.query ? ` "${s(args.query)}"` : ""}`;
+    case "ui_click":
+      return `Click ${s(args.target)}${args.button && args.button !== "left" ? ` (${s(args.button)})` : ""}${args.hover === "true" ? " [hover]" : ""}`;
+    case "ui_type":
+      return `Type${args.target ? ` into ${s(args.target)}` : ""}: ${s(args.text).slice(0, 40)}`;
+    case "ui_hotkey":
+      return `Hotkey ${s(args.keys)}`;
+    case "ui_scroll":
+      return `Scroll ${s(args.direction)}${args.target ? ` @ ${s(args.target)}` : ""}`;
+    case "ui_drag":
+      return `Drag ${s(args.from)} → ${s(args.to)}`;
+    case "ui_wait":
+      return args.query ? `Wait for "${s(args.query)}"` : `Wait ${s(args.ms ?? 1000)}ms`;
+    case "mac_apps":
+      return `Apps: ${s(args.action ?? "list")}${args.target ? ` ${s(args.target)}` : ""}`;
+    case "mac_windows":
+      return `Windows: ${s(args.action ?? "list")}${args.app ? ` (${s(args.app)})` : ""}`;
+    case "clipboard":
+      return `Clipboard: ${s(args.action ?? "read")}`;
+    case "memory_read":
+      return `Memory read ${s(args.file ?? "(list)")}`;
+    case "memory_write":
+      return `Memory write ${s(args.file ?? "MEMORY.md")}`;
+    case "memory_search":
+      return `Memory search "${s(args.query)}"`;
+    case "load_skill":
+      return `Load skill ${s(args.name)}`;
     case "todo_write":
       return "Update todos";
     case "todo_read":

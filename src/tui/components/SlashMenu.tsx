@@ -9,11 +9,14 @@ export interface SlashCommand {
 
 export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/help", description: "Show help" },
-  { name: "/clear", description: "Clear the transcript" },
-  { name: "/config", description: "Show current config (key redacted)" },
+  { name: "/mode", description: "Switch permission mode: /mode ask|auto|readonly" },
+  { name: "/doctor", description: "Check Poke auth, workspace & macOS permissions" },
+  { name: "/memory", description: "List local PokeClaw workspace & memory files" },
   { name: "/tools", description: "List available tools" },
   { name: "/skills", description: "List installed skills" },
+  { name: "/config", description: "Show current config (key redacted)" },
   { name: "/tunnel", description: "Tunnel connection status" },
+  { name: "/clear", description: "Clear the transcript" },
   { name: "/exit", description: "Quit pokeclaw" },
 ];
 

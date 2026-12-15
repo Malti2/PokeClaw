@@ -10,7 +10,9 @@ import { PermissionPrompt, type PendingPermission } from "./components/Permissio
 import { Spinner } from "./components/Spinner";
 import { type LoginCodeInfo, type PermissionDecision } from "../services/tunnel";
 import { createAgentStack } from "../agent/bootstrap";
-import { loadConfig, permissionModeOf, redactConfig } from "../config";
+import { loadConfig, permissionModeOf, redactConfig, setConfigValue, type PermissionMode } from "../config";
+import { formatDoctorReport, runDoctorChecks } from "../doctor";
+import { listWorkspaceFiles } from "../workspace/workspace";
 
 type Entry =
   | { kind: "user"; id: string; text: string }
@@ -105,8 +107,9 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [loginCode, setLoginCode] = useState<LoginCodeInfo | null>(null);
+  const [permMode, setPermMode] = useState<PermissionMode>(() => permissionModeOf(loadConfig()));
 
-  const { tunnel, session, skills } = useMemo(() => createAgentStack(), []);
+  const { tunnel, session, skills, workspaceDir } = useMemo(() => createAgentStack(), []);
   const abortRef = useRef<AbortController | null>(null);
 
   const pushEntry = useCallback((e: Entry) => {
@@ -185,11 +188,51 @@ export function App() {
 
   const runSlash = useCallback(
     (cmd: string) => {
-      const [name] = cmd.split(/\s+/);
+      const [name, arg] = cmd.split(/\s+/);
       switch (name) {
         case "/help":
           pushEntry({ kind: "system", id: uid(), text: HELP_TEXT });
           break;
+        case "/mode": {
+          const next = arg?.trim().toLowerCase();
+          if (next === "ask" || next === "auto" || next === "readonly") {
+            tunnel.setPermissionMode(next);
+            setPermMode(next);
+            try {
+              setConfigValue("permissionMode", next);
+            } catch {
+              // keep in-session mode even if config write fails
+            }
+            pushEntry({ kind: "system", id: uid(), text: `Permission mode set to "${next}".` });
+          } else {
+            pushEntry({
+              kind: "system",
+              id: uid(),
+              text: `Current permission mode: ${permMode}. Usage: /mode ask | auto | readonly`,
+            });
+          }
+          break;
+        }
+        case "/doctor": {
+          pushEntry({ kind: "system", id: uid(), text: "Running PokeClaw doctor…" });
+          void runDoctorChecks().then((checks) => {
+            pushEntry({ kind: "system", id: uid(), text: formatDoctorReport(checks) });
+          });
+          break;
+        }
+        case "/memory": {
+          const files = listWorkspaceFiles(workspaceDir);
+          pushEntry({
+            kind: "system",
+            id: uid(),
+            text:
+              `PokeClaw workspace: ${workspaceDir}\n` +
+              (files.length
+                ? files.map((f) => `  - ${f}`).join("\n")
+                : "  (no markdown files yet)"),
+          });
+          break;
+        }
         case "/clear":
           setEntries([]);
           tunnel.clearSessionPermissions();
@@ -237,7 +280,7 @@ export function App() {
           pushEntry({ kind: "error", id: uid(), text: `Unknown command "${name}". Try /help.` });
       }
     },
-    [pushEntry, tunnel, exit, skills],
+    [pushEntry, tunnel, exit, skills, workspaceDir, permMode],
   );
 
   const submit = useCallback(
@@ -445,7 +488,7 @@ export function App() {
           <StatusBar
             connected={connected}
             reconnecting={reconnecting}
-            permissionMode={permissionModeOf(loadConfig())}
+            permissionMode={permMode}
             toolCount={tunnel.listTools().length}
             skillCount={skills.length}
           />
