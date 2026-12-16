@@ -11,12 +11,22 @@ import { runSetup } from "./setup";
 import { checkAndUpdate, maybeAutoUpdateOnStartup } from "./update";
 import { formatDoctorReport, runDoctorChecks } from "./doctor";
 import { listWorkspaceFiles } from "./workspace/workspace";
+import { syncMachineContext } from "./workspace/machine-sync";
+import {
+  getDaemonStatus,
+  installDaemon,
+  uninstallDaemon,
+  writeDaemonHeartbeat,
+} from "./services/daemon";
+import { getSystemHealth, listTopProcesses, sendMacNotification } from "./services/system-monitor";
+import { launchMenubar } from "./macos/menubar";
 import {
   getConfigValue,
   loadConfig,
   permissionModeOf,
   redactConfig,
   setConfigValue,
+  workspaceDirOf,
 } from "./config";
 
 const program = new Command();
@@ -94,6 +104,148 @@ program
     const res = checkAndUpdate({ force: true });
     console.log(res.message);
     process.exit(res.ok ? 0 : 1);
+  });
+
+program
+  .command("sync-machine")
+  .description("Auto-sync MACHINE.md with installed runtimes, Homebrew packages, displays & config")
+  .action(() => {
+    const dir = workspaceDirOf(loadConfig());
+    const res = syncMachineContext(dir, { force: true });
+    console.log(`Synced machine context → ${res.path}`);
+  });
+
+program
+  .command("health")
+  .description("Inspect M1 CPU load, RAM, swap pressure, free disk (<10 GB warning) & top processes")
+  .action(() => {
+    const h = getSystemHealth();
+    console.log(`Chip:     ${h.chipName} (${h.cpuCount} cores)`);
+    console.log(`Load 1m:  ${h.loadAvg1m}`);
+    console.log(`RAM:      ${h.ramUsedGb} / ${h.ramTotalGb} GB (${h.ramFreeGb} GB free)`);
+    console.log(`Swap:     ${h.swapUsedMb} / ${h.swapTotalMb} MB${h.swapWarning ? " [WARNING]" : ""}`);
+    console.log(`Disk (/): ${h.freeDiskGb} / ${h.totalDiskGb} GB free${h.diskWarning ? " [WARNING < 10 GB]" : ""}`);
+    if (h.warnings.length > 0) {
+      console.log("\nWarnings:");
+      for (const w of h.warnings) console.log(`  ⚠ ${w}`);
+    }
+    const { top, alerts } = listTopProcesses({ limit: 8 });
+    if (top.length > 0) {
+      console.log(`\nTop Processes (${alerts.length} alert${alerts.length === 1 ? "" : "s"}):`);
+      for (const p of top) {
+        console.log(
+          `  PID ${String(p.pid).padEnd(6)} CPU ${p.cpu.toFixed(1).padStart(5)}%  MEM ${p.mem.toFixed(1).padStart(4)}%  ${p.suspectedStuckBuild ? "[STUCK BUILD?] " : ""}${p.command}`,
+        );
+      }
+    }
+  });
+
+program
+  .command("menubar")
+  .description("Launch the native macOS menu bar status item (tunnel, active agent & M1 load)")
+  .option("-f, --foreground", "Run menubar app in the foreground")
+  .action((opts: { foreground?: boolean }) => {
+    const res = launchMenubar(Boolean(opts.foreground));
+    console.log(res.message);
+    if (!res.ok) process.exit(1);
+  });
+
+const daemonCmd = program
+  .command("daemon")
+  .description("Manage the background macOS launchd daemon (auto-start & auto-reconnect without Terminal)");
+
+daemonCmd
+  .command("install")
+  .description("Install and start the macOS LaunchAgent daemon")
+  .action(() => {
+    const res = installDaemon();
+    console.log(res.message);
+    process.exit(res.ok ? 0 : 1);
+  });
+
+daemonCmd
+  .command("uninstall")
+  .description("Stop and remove the macOS LaunchAgent daemon")
+  .action(() => {
+    const res = uninstallDaemon();
+    console.log(res.message);
+    process.exit(res.ok ? 0 : 1);
+  });
+
+daemonCmd
+  .command("status")
+  .description("Show LaunchAgent daemon & heartbeat status")
+  .action(() => {
+    console.log(getDaemonStatus());
+  });
+
+daemonCmd
+  .command("run")
+  .description("Run the background Poke tunnel daemon in the foreground (used by launchd)")
+  .action(async () => {
+    const ts = () => new Date().toISOString().slice(11, 19);
+    const { tunnel } = createAgentStack({ logger: (msg) => console.log(`[${ts()}] ${msg}`) });
+    const mode = permissionModeOf(loadConfig());
+    let activeTool: string | undefined;
+    let lastWarnNotifiedAt = 0;
+
+    tunnel.setPermissionHandler(async ({ tool }) => {
+      if (mode === "readonly") return "deny";
+      return "allow";
+    });
+    tunnel.onToolEvent((ev) => {
+      if (ev.type === "tool-start") {
+        activeTool = ev.name;
+        console.log(`[${ts()}] [tool] ${ev.name} …`);
+      } else {
+        activeTool = undefined;
+        console.log(`[${ts()}] [tool] ${ev.name} ${ev.isError ? "✗" : "✓"} (${((ev.ms ?? 0) / 1000).toFixed(1)}s)`);
+      }
+    });
+    tunnel.onProgressEvent((ev) => {
+      const badge = ev.step && ev.total ? `[${ev.step}/${ev.total}] ` : "";
+      console.log(`[${ts()}] [progress] ${badge}${ev.message}`);
+    });
+
+    const beat = () => {
+      const h = getSystemHealth();
+      writeDaemonHeartbeat({
+        pid: process.pid,
+        connected: tunnel.isConnected,
+        reconnecting: tunnel.isReconnecting,
+        toolCount: tunnel.listTools().length,
+        activeTool,
+        healthSummary: h.summary,
+        warnings: h.warnings,
+        updatedAt: new Date().toISOString(),
+      });
+      if (h.warnings.length > 0 && Date.now() - lastWarnNotifiedAt > 30 * 60 * 1000) {
+        lastWarnNotifiedAt = Date.now();
+        sendMacNotification("PokeClaw Resource Alert", h.warnings[0]);
+      }
+    };
+
+    const hbTimer = setInterval(beat, 5000);
+    process.on("SIGTERM", () => {
+      clearInterval(hbTimer);
+      void tunnel.stop().finally(() => process.exit(0));
+    });
+    process.on("SIGINT", () => {
+      clearInterval(hbTimer);
+      void tunnel.stop().finally(() => process.exit(0));
+    });
+
+    try {
+      await tunnel.connect();
+      beat();
+      console.log(`[${ts()}] PokeClaw daemon connected (${tunnel.listTools().length} tools).`);
+    } catch (e) {
+      console.error(`[${ts()}] Daemon connect failed: ${e instanceof Error ? e.message : String(e)}`);
+      clearInterval(hbTimer);
+      await tunnel.stop().catch(() => {});
+      process.exit(1);
+    }
+    await new Promise(() => {});
   });
 
 const configCmd = program.command("config").description("Manage pokeclaw configuration");

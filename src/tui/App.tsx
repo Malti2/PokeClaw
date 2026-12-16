@@ -2,7 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import { theme } from "./theme";
 import { Header, StatusBar } from "./components/Chrome";
-import { AssistantMessage, ErrorMessage, SystemMessage, UserMessage } from "./components/Messages";
+import {
+  AssistantMessage,
+  ErrorMessage,
+  ProgressMessage,
+  SystemMessage,
+  UserMessage,
+} from "./components/Messages";
 import { formatToolCall, ToolCard, type ToolEntry } from "./components/ToolCard";
 import { InputBox } from "./components/InputBox";
 import { filterSlashCommands, SlashMenu, SLASH_COMMANDS } from "./components/SlashMenu";
@@ -13,10 +19,18 @@ import { createAgentStack } from "../agent/bootstrap";
 import { loadConfig, permissionModeOf, redactConfig, setConfigValue, type PermissionMode } from "../config";
 import { formatDoctorReport, runDoctorChecks } from "../doctor";
 import { listWorkspaceFiles } from "../workspace/workspace";
+import { syncMachineContext } from "../workspace/machine-sync";
+import { getGitSnapshot } from "../services/git-watcher";
+import { getSystemHealth, listTopProcesses, sendMacNotification } from "../services/system-monitor";
+import { getDaemonStatus } from "../services/daemon";
+import { launchMenubar } from "../macos/menubar";
+import { previewToolDiff } from "../tools/diff";
+import type { ProgressEvent } from "../tools/progress";
 
 type Entry =
   | { kind: "user"; id: string; text: string }
-  | { kind: "assistant"; id: string; text: string }
+  | { kind: "assistant"; id: string; text: string; stream?: boolean }
+  | { kind: "progress"; id: string; event: ProgressEvent }
   | { kind: "tool"; entry: ToolEntry }
   | { kind: "system"; id: string; text: string }
   | { kind: "error"; id: string; text: string };
@@ -108,6 +122,13 @@ export function App() {
   const [reconnecting, setReconnecting] = useState(false);
   const [loginCode, setLoginCode] = useState<LoginCodeInfo | null>(null);
   const [permMode, setPermMode] = useState<PermissionMode>(() => permissionModeOf(loadConfig()));
+  const [gitSummary, setGitSummary] = useState<string>(() => getGitSnapshot().summary);
+  const [healthSummary, setHealthSummary] = useState<string>(() => getSystemHealth().summary);
+  const [hasResourceWarning, setHasResourceWarning] = useState<boolean>(
+    () => getSystemHealth().warnings.length > 0,
+  );
+  const warnedResourcesRef = useRef(false);
+  const lastAssistantRef = useRef<string>("");
 
   const { tunnel, session, skills, workspaceDir } = useMemo(() => createAgentStack(), []);
   const abortRef = useRef<AbortController | null>(null);
@@ -151,12 +172,17 @@ export function App() {
       }
     });
 
+    const offProgress = tunnel.onProgressEvent((ev) => {
+      setEntries((prev) => [...prev, { kind: "progress", id: uid(), event: ev }]);
+    });
+
     tunnel.setPermissionHandler(({ tool, args }) => {
       return new Promise<PermissionDecision>((resolve) => {
         setPendingPermission({
           toolName: tool.name,
           summary: formatToolCall(tool.name, args),
           detail: summarizeArgs(tool.name, args),
+          diff: previewToolDiff(tool.name, args, process.cwd()),
           resolve,
         });
       });
@@ -168,10 +194,27 @@ export function App() {
       setConnected(tunnel.isConnected);
       setReconnecting(tunnel.isReconnecting);
     }, 2000);
+
+    const watcherTimer = setInterval(() => {
+      setGitSummary(getGitSnapshot().summary);
+      const h = getSystemHealth();
+      setHealthSummary(h.summary);
+      setHasResourceWarning(h.warnings.length > 0);
+      if (h.warnings.length > 0 && !warnedResourcesRef.current) {
+        warnedResourcesRef.current = true;
+        setEntries((prev) => [
+          ...prev,
+          { kind: "system", id: uid(), text: `⚠ Resource alert: ${h.warnings.join(" | ")}` },
+        ]);
+      }
+    }, 10_000);
+
     return () => {
       clearInterval(timer);
+      clearInterval(watcherTimer);
       tunnel.setLoginCodeHandler(null);
       off();
+      offProgress();
     };
   }, [tunnel]);
 
@@ -193,6 +236,120 @@ export function App() {
         case "/help":
           pushEntry({ kind: "system", id: uid(), text: HELP_TEXT });
           break;
+        case "/copy": {
+          const textToCopy = lastAssistantRef.current;
+          if (!textToCopy) {
+            pushEntry({ kind: "system", id: uid(), text: "No Poke reply to copy yet." });
+            break;
+          }
+          try {
+            const proc = Bun.spawnSync(["pbcopy"], {
+              stdin: new TextEncoder().encode(textToCopy),
+              stdout: "pipe",
+              stderr: "pipe",
+            });
+            pushEntry({
+              kind: proc.exitCode === 0 ? "system" : "error",
+              id: uid(),
+              text:
+                proc.exitCode === 0
+                  ? `Copied last reply (${textToCopy.length} chars) to clipboard via pbcopy.`
+                  : "pbcopy failed (macOS clipboard unavailable).",
+            });
+          } catch (e) {
+            pushEntry({
+              kind: "error",
+              id: uid(),
+              text: `pbcopy error: ${e instanceof Error ? e.message : String(e)}`,
+            });
+          }
+          break;
+        }
+        case "/paste": {
+          try {
+            const proc = Bun.spawnSync(["pbpaste"], { stdout: "pipe", stderr: "pipe" });
+            const pasted = new TextDecoder().decode(proc.stdout);
+            if (!pasted) {
+              pushEntry({ kind: "system", id: uid(), text: "Clipboard is empty." });
+            } else {
+              setInput(pasted);
+              setCursor(pasted.length);
+              pushEntry({
+                kind: "system",
+                id: uid(),
+                text: `Pasted ${pasted.length} chars from clipboard into input (press Enter to send).`,
+              });
+            }
+          } catch (e) {
+            pushEntry({
+              kind: "error",
+              id: uid(),
+              text: `pbpaste error: ${e instanceof Error ? e.message : String(e)}`,
+            });
+          }
+          break;
+        }
+        case "/git": {
+          const snap = getGitSnapshot();
+          setGitSummary(snap.summary);
+          pushEntry({
+            kind: "system",
+            id: uid(),
+            text: snap.isRepo
+              ? `Git: ${snap.repoName} (${snap.branch}) · ${snap.staged} staged, ${snap.unstaged} modified, ${snap.untracked} untracked · ↑${snap.ahead} ↓${snap.behind}`
+              : "Current directory is not a Git repository.",
+          });
+          break;
+        }
+        case "/health": {
+          const h = getSystemHealth();
+          setHealthSummary(h.summary);
+          setHasResourceWarning(h.warnings.length > 0);
+          pushEntry({
+            kind: "system",
+            id: uid(),
+            text: [
+              `System Health (${h.chipName}, ${h.cpuCount} cores):`,
+              `  Load (1m): ${h.loadAvg1m}`,
+              `  RAM:       ${h.ramUsedGb} / ${h.ramTotalGb} GB (${h.ramFreeGb} GB free)`,
+              `  Swap:      ${h.swapUsedMb} / ${h.swapTotalMb} MB${h.swapWarning ? " ⚠ HIGH" : ""}`,
+              `  Disk (/):  ${h.freeDiskGb} / ${h.totalDiskGb} GB free${h.diskWarning ? " ⚠ < 10 GB" : ""}`,
+              ...(h.warnings.length ? ["  Warnings:  " + h.warnings.join(" | ")] : ["  Status:    healthy"]),
+            ].join("\n"),
+          });
+          break;
+        }
+        case "/ps": {
+          const { top, alerts } = listTopProcesses({ limit: 8 });
+          const lines = top.map(
+            (p) =>
+              `  PID ${String(p.pid).padEnd(6)} CPU ${p.cpu.toFixed(1).padStart(5)}%  MEM ${p.mem.toFixed(1).padStart(4)}%  ${p.suspectedStuckBuild ? "[STUCK BUILD?] " : ""}${p.command}`,
+          );
+          pushEntry({
+            kind: "system",
+            id: uid(),
+            text: `Top processes (${alerts.length} high-CPU/build alert${alerts.length === 1 ? "" : "s"}):\n${lines.join("\n")}`,
+          });
+          break;
+        }
+        case "/sync": {
+          const res = syncMachineContext(workspaceDir, { force: true });
+          pushEntry({
+            kind: "system",
+            id: uid(),
+            text: `Synced machine context → ${res.path}`,
+          });
+          break;
+        }
+        case "/menubar": {
+          const res = launchMenubar(false);
+          pushEntry({ kind: res.ok ? "system" : "error", id: uid(), text: res.message });
+          break;
+        }
+        case "/daemon": {
+          pushEntry({ kind: "system", id: uid(), text: getDaemonStatus() });
+          break;
+        }
         case "/mode": {
           const next = arg?.trim().toLowerCase();
           if (next === "ask" || next === "auto" || next === "readonly") {
@@ -299,14 +456,21 @@ export function App() {
       setInput("");
       setCursor(0);
       setWaiting(true);
+      const startedAt = Date.now();
       const controller = new AbortController();
       abortRef.current = controller;
       void (async () => {
         try {
           const answer = await session.ask(trimmed, { signal: controller.signal });
-          pushEntry({ kind: "assistant", id: uid(), text: answer });
+          lastAssistantRef.current = answer;
+          pushEntry({ kind: "assistant", id: uid(), text: answer, stream: true });
           setConnected(tunnel.isConnected);
           setReconnecting(tunnel.isReconnecting);
+          setGitSummary(getGitSnapshot().summary);
+          if (Date.now() - startedAt >= 8000) {
+            const preview = answer.replace(/\s+/g, " ").trim().slice(0, 140);
+            sendMacNotification("PokeClaw — Task Complete", preview || "Poke finished your request.");
+          }
         } catch (e) {
           pushEntry({
             kind: "error",
@@ -459,14 +623,16 @@ export function App() {
         <PokeLoginScreen info={loginCode} />
       ) : (
         <Box flexDirection="column" paddingX={1} paddingY={1}>
-          <Header cwd={process.cwd()} />
+          <Header cwd={process.cwd()} gitSummary={gitSummary} />
           <Box flexDirection="column" flexGrow={1}>
             {entries.map((e) => {
               switch (e.kind) {
                 case "user":
                   return <UserMessage key={e.id} text={e.text} />;
                 case "assistant":
-                  return <AssistantMessage key={e.id} text={e.text} />;
+                  return <AssistantMessage key={e.id} text={e.text} stream={e.stream} />;
+                case "progress":
+                  return <ProgressMessage key={e.id} event={e.event} />;
                 case "system":
                   return <SystemMessage key={e.id} text={e.text} />;
                 case "error":
@@ -491,6 +657,8 @@ export function App() {
             permissionMode={permMode}
             toolCount={tunnel.listTools().length}
             skillCount={skills.length}
+            healthSummary={healthSummary}
+            hasResourceWarning={hasResourceWarning}
           />
           <Text color={theme.faint}> </Text>
         </Box>
