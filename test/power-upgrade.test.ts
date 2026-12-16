@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildUnifiedDiff, previewToolDiff } from "../src/tools/diff";
 import { batchEditTool } from "../src/tools/batch-edit";
-import { createProgressTool, type ProgressEvent } from "../src/tools/progress";
+import {
+  createProgressTool,
+  createUpdateProgressTool,
+  formatProgressBar,
+  type ProgressEvent,
+} from "../src/tools/progress";
 import { getGitSnapshot, gitContextNote } from "../src/services/git-watcher";
 import { getSystemHealth, listTopProcesses } from "../src/services/system-monitor";
 import { buildLaunchAgentPlist } from "../src/services/daemon";
@@ -72,6 +77,21 @@ describe("Power Upgrade Suite", () => {
     }
   });
 
+  test("update_progress & formatProgressBar render sleek in-place bar without resolving reply", async () => {
+    const events: ProgressEvent[] = [];
+    const tool = createUpdateProgressTool((ev) => events.push(ev));
+    const r50 = await tool.handler(
+      { percent: 50, status: "running unit tests..." },
+      { cwd: process.cwd() },
+    );
+    expect(r50.isError).toBeFalsy();
+    expect(formatProgressBar(events[0])).toBe("[████████░░░░░░░░] 50% | running unit tests...");
+
+    const r100 = await tool.handler({ percent: 100, status: "done" }, { cwd: process.cwd() });
+    expect(r100.isError).toBeFalsy();
+    expect(formatProgressBar(events[1])).toBe("[████████████████] 100% | done ✓");
+  });
+
   test("progress_update emits chunked step/total progress events", async () => {
     const events: ProgressEvent[] = [];
     const tool = createProgressTool((ev) => events.push(ev));
@@ -81,7 +101,13 @@ describe("Power Upgrade Suite", () => {
     );
     expect(res.isError).toBeFalsy();
     expect(events).toHaveLength(1);
-    expect(events[0]).toEqual({ step: 2, total: 3, message: "Running tests", status: "running" });
+    expect(events[0]).toEqual({
+      percent: undefined,
+      step: 2,
+      total: 3,
+      message: "Running tests",
+      status: "running",
+    });
   });
 
   test("git-watcher detects current PokeClaw repo and branch", () => {
@@ -154,6 +180,7 @@ describe("Power Upgrade Suite", () => {
     const mgr = new ToolManager({ onProgress: () => {}, onReplyToTerminal: () => {} });
     const names = new Set(mgr.list().map((t) => t.name));
     expect(names.has("batch_edit")).toBe(true);
+    expect(names.has("update_progress")).toBe(true);
     expect(names.has("progress_update")).toBe(true);
     expect(names.has("system_health")).toBe(true);
     expect(names.has("process_monitor")).toBe(true);

@@ -5,7 +5,7 @@ import { globTool } from "./glob";
 import { grepTool } from "./grep";
 import { listTool } from "./list";
 import { readTool } from "./read";
-import { createProgressTool, type ProgressEvent } from "./progress";
+import { createProgressTool, createUpdateProgressTool, type ProgressEvent } from "./progress";
 import { createReplyTool } from "./reply";
 import { createTodoTools, TodoStore } from "./todo";
 import { webfetchTool } from "./webfetch";
@@ -93,6 +93,7 @@ export class ToolManager {
       defs.push(createLoadSkillTool(opts.skills));
     }
     if (opts.onProgress) {
+      defs.push(createUpdateProgressTool(opts.onProgress));
       defs.push(createProgressTool(opts.onProgress));
     }
     if (opts.onReplyToTerminal) {
