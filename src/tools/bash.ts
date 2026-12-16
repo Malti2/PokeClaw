@@ -14,9 +14,34 @@ export function shellForPlatform(
   return ["bash", "-c"];
 }
 
-async function readStream(stream: ReadableStream<Uint8Array> | number | null | undefined): Promise<string> {
+async function readStream(
+  stream: ReadableStream<Uint8Array> | number | null | undefined,
+  onChunk?: (text: string) => void,
+): Promise<string> {
   if (!stream || typeof stream === "number") return "";
-  return new Response(stream).text();
+  if (!onChunk) return new Response(stream).text();
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let full = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      if (chunk) {
+        full += chunk;
+        onChunk(chunk);
+      }
+    }
+    const tail = decoder.decode();
+    if (tail) {
+      full += tail;
+      onChunk(tail);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return full;
 }
 
 /** Execute a shell command with timeout; output is truncated. */
@@ -70,8 +95,8 @@ export const bashTool: ToolDefinition = {
 
     try {
       const [stdout, stderr] = await Promise.all([
-        readStream(proc.stdout),
-        readStream(proc.stderr),
+        readStream(proc.stdout, ctx.onOutput),
+        readStream(proc.stderr, ctx.onOutput),
       ]);
       const exitCode = await proc.exited;
       const combined = [

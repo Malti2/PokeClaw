@@ -92,8 +92,10 @@ describe("ask → tool events → answer flow", () => {
     expect(client.sent[0].startsWith(TERMINAL_NOTE)).toBe(true);
     expect(client.sent[0]).toContain("What is the answer?");
 
-    // 3. Tool events fired in order: list, bash, reply_to_terminal.
-    const names = events.map((e) => `${e.type}:${e.name}`);
+    // 3. Tool lifecycle events fired in order: list, bash, reply_to_terminal.
+    const names = events
+      .filter((e) => e.type !== "tool-output")
+      .map((e) => `${e.type}:${e.name}`);
     expect(names).toEqual([
       "tool-start:list",
       "tool-end:list",
@@ -102,6 +104,11 @@ describe("ask → tool events → answer flow", () => {
       "tool-start:reply_to_terminal",
       "tool-end:reply_to_terminal",
     ]);
+    const bashChunks = events
+      .filter((e) => e.type === "tool-output" && e.name === "bash")
+      .map((e) => e.chunk ?? "")
+      .join("");
+    expect(bashChunks).toContain("hello-from-poke");
 
     // 4. Read-only tools ran free; bash required a permission decision.
     expect(permissionRequests.map((r) => r.tool.name)).toEqual(["bash"]);

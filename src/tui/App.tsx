@@ -102,8 +102,32 @@ export function applyBackspace(input: string, cursor: number): { input: string; 
   };
 }
 
+export type EnterAction = "noop" | "send-now" | "queue" | "force-send-queued";
+
+/**
+ * Decides what pressing Enter does in the sticky chat bar:
+ * - Idle + text -> send immediately.
+ * - Waiting + text -> 1x Enter queues message to send after Poke replies.
+ * - Waiting + empty input + queued message -> 2x Enter aborts wait and sends queued message now.
+ */
+export function decideEnterAction(opts: {
+  waiting: boolean;
+  trimmedInput: string;
+  queuedCount: number;
+}): EnterAction {
+  if (!opts.waiting) {
+    return opts.trimmedInput.length > 0 ? "send-now" : "noop";
+  }
+  if (opts.trimmedInput.length > 0) return "queue";
+  if (opts.queuedCount > 0) return "force-send-queued";
+  return "noop";
+}
+
 export function App() {
   const { exit } = useApp();
+  const { stdout } = useStdout();
+  const [termRows, setTermRows] = useState<number>(() => stdout?.rows ?? 30);
+  const [scrollOffset, setScrollOffset] = useState(0);
   const [entries, setEntries] = useState<Entry[]>([
     {
       kind: "system",
@@ -115,6 +139,7 @@ export function App() {
   const [cursor, setCursor] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [waitSecs, setWaitSecs] = useState(0);
+  const [queuedMessages, setQueuedMessages] = useState<string[]>([]);
   const [liveProgress, setLiveProgress] = useState<ProgressEvent | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermissionState | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -132,10 +157,28 @@ export function App() {
 
   const { tunnel, session, skills, workspaceDir } = useMemo(() => createAgentStack(), []);
   const abortRef = useRef<AbortController | null>(null);
+  const queueRef = useRef<string[]>([]);
+  const forceSendNextRef = useRef<string | null>(null);
+  const sendQueryRef = useRef<(prompt: string) => void>(() => {});
 
   const pushEntry = useCallback((e: Entry) => {
     setEntries((prev) => [...prev, e]);
   }, []);
+
+  const quitCleanly = useCallback(() => {
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+    void Promise.race([tunnel.stop().catch(() => {}), timeout]).finally(() => exit());
+  }, [tunnel, exit]);
+
+  // Track terminal height on resize so the bottom chat bar stays pinned.
+  useEffect(() => {
+    if (!stdout) return;
+    const onResize = () => setTermRows(stdout.rows || 30);
+    stdout.on("resize", onResize);
+    return () => {
+      stdout.off("resize", onResize);
+    };
+  }, [stdout]);
 
   // Wire tunnel events + permission handler once.
   useEffect(() => {
@@ -152,6 +195,23 @@ export function App() {
           ms: 0,
         };
         setEntries((prev) => [...prev, { kind: "tool", entry }]);
+      } else if (ev.type === "tool-output") {
+        const chunk = ev.chunk ?? "";
+        if (!chunk) return;
+        setEntries((prev) => {
+          const idx = prev.findIndex(
+            (e) => e.kind === "tool" && e.entry.name === ev.name && e.entry.status === "running",
+          );
+          if (idx < 0) return prev;
+          const next = [...prev];
+          const old = (next[idx] as { kind: "tool"; entry: ToolEntry }).entry;
+          const combined = (old.output + chunk).slice(-20_000);
+          next[idx] = {
+            kind: "tool",
+            entry: { ...old, output: combined },
+          };
+          return next;
+        });
       } else {
         setEntries((prev) => {
           const idx = prev.findIndex(
@@ -433,7 +493,7 @@ export function App() {
           });
           break;
         case "/exit":
-          void tunnel.stop().finally(() => exit());
+          quitCleanly();
           break;
         default:
           pushEntry({ kind: "error", id: uid(), text: `Unknown command "${name}". Try /help.` });
@@ -442,21 +502,10 @@ export function App() {
     [pushEntry, tunnel, exit, skills, workspaceDir, permMode],
   );
 
-  const submit = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || waiting || pendingPermission) return;
-      if (trimmed.startsWith("/")) {
-        pushEntry({ kind: "user", id: uid(), text: trimmed });
-        runSlash(trimmed);
-        setInput("");
-        setCursor(0);
-        setSlashIndex(0);
-        return;
-      }
-      pushEntry({ kind: "user", id: uid(), text: trimmed });
-      setInput("");
-      setCursor(0);
+  const sendQuery = useCallback(
+    (prompt: string) => {
+      pushEntry({ kind: "user", id: uid(), text: prompt });
+      setScrollOffset(0);
       setLiveProgress(null);
       setWaiting(true);
       const startedAt = Date.now();
@@ -464,7 +513,7 @@ export function App() {
       abortRef.current = controller;
       void (async () => {
         try {
-          const answer = await session.ask(trimmed, { signal: controller.signal });
+          const answer = await session.ask(prompt, { signal: controller.signal });
           lastAssistantRef.current = answer;
           pushEntry({ kind: "assistant", id: uid(), text: answer, stream: true });
           setConnected(tunnel.isConnected);
@@ -475,18 +524,77 @@ export function App() {
             sendMacNotification("PokeClaw — Task Complete", preview || "Poke finished your request.");
           }
         } catch (e) {
-          pushEntry({
-            kind: "error",
-            id: uid(),
-            text: e instanceof Error ? e.message : String(e),
-          });
+          // Suppress noisy abort error when user double-Enter force-sent a new message.
+          if (!forceSendNextRef.current) {
+            pushEntry({
+              kind: "error",
+              id: uid(),
+              text: e instanceof Error ? e.message : String(e),
+            });
+          }
         } finally {
-          setWaiting(false);
           abortRef.current = null;
+          const forced = forceSendNextRef.current;
+          if (forced) {
+            forceSendNextRef.current = null;
+            setTimeout(() => sendQueryRef.current(forced), 0);
+            return;
+          }
+          if (queueRef.current.length > 0) {
+            const [nextMsg, ...rest] = queueRef.current;
+            queueRef.current = rest;
+            setQueuedMessages(rest);
+            setTimeout(() => sendQueryRef.current(nextMsg), 0);
+            return;
+          }
+          setWaiting(false);
         }
       })();
     },
-    [waiting, pendingPermission, pushEntry, runSlash, session, tunnel],
+    [pushEntry, session, tunnel],
+  );
+  sendQueryRef.current = sendQuery;
+
+  const submit = useCallback(
+    (text: string) => {
+      if (pendingPermission) return;
+      const trimmed = text.trim();
+      // Slash commands always run immediately without interrupting Poke.
+      if (trimmed.startsWith("/")) {
+        pushEntry({ kind: "user", id: uid(), text: trimmed });
+        setScrollOffset(0);
+        runSlash(trimmed);
+        setInput("");
+        setCursor(0);
+        setSlashIndex(0);
+        return;
+      }
+
+      const action = decideEnterAction({
+        waiting,
+        trimmedInput: trimmed,
+        queuedCount: queueRef.current.length,
+      });
+
+      if (action === "send-now") {
+        setInput("");
+        setCursor(0);
+        sendQuery(trimmed);
+      } else if (action === "queue") {
+        const nextQueue = [...queueRef.current, trimmed];
+        queueRef.current = nextQueue;
+        setQueuedMessages(nextQueue);
+        setInput("");
+        setCursor(0);
+      } else if (action === "force-send-queued") {
+        const [first, ...rest] = queueRef.current;
+        queueRef.current = rest;
+        setQueuedMessages(rest);
+        forceSendNextRef.current = first;
+        abortRef.current?.abort();
+      }
+    },
+    [waiting, pendingPermission, pushEntry, runSlash, sendQuery],
   );
 
   const insertText = useCallback(
@@ -501,7 +609,6 @@ export function App() {
   );
 
   const slashOpen =
-    !waiting &&
     !pendingPermission &&
     input.startsWith("/") &&
     !input.includes("\n") &&
@@ -509,6 +616,16 @@ export function App() {
   const slashMatches = slashOpen ? filterSlashCommands(input) : [];
 
   useInput((ch, key) => {
+    // Handle SGR mouse wheel sequences cleanly without inserting escape chars into input.
+    if (ch && /^\x1b?\[<\d+;\d+;\d+[Mm]$/.test(ch)) {
+      if (ch.includes("[<64;")) {
+        setScrollOffset((o) => Math.min(Math.max(0, entries.length - 1), o + 2));
+      } else if (ch.includes("[<65;")) {
+        setScrollOffset((o) => Math.max(0, o - 2));
+      }
+      return;
+    }
+
     // Permission prompt has top priority.
     if (pendingPermission) {
       if (ch === "1") {
@@ -525,14 +642,31 @@ export function App() {
     }
 
     if (key.ctrl && ch === "c") {
-      void tunnel.stop().finally(() => exit());
+      quitCleanly();
       return;
     }
 
-    // While waiting, only Esc (abort) is honored.
-    if (waiting) {
-      if (key.escape) {
+    // Viewport scrolling — keeps the bottom chat bar permanently pinned.
+    if (key.pageUp || (key.ctrl && ch === "u")) {
+      setScrollOffset((o) => Math.min(Math.max(0, entries.length - 1), o + 3));
+      return;
+    }
+    if (key.pageDown || (key.ctrl && ch === "d")) {
+      setScrollOffset((o) => Math.max(0, o - 3));
+      return;
+    }
+
+    // Esc aborts current wait (or jumps back to bottom if scrolled).
+    if (key.escape) {
+      if (waiting) {
+        queueRef.current = [];
+        setQueuedMessages([]);
         abortRef.current?.abort();
+      } else if (scrollOffset > 0) {
+        setScrollOffset(0);
+      } else if (slashOpen) {
+        setInput("");
+        setCursor(0);
       }
       return;
     }
@@ -620,15 +754,25 @@ export function App() {
     }
   });
 
+  const visibleEntries =
+    scrollOffset > 0 ? entries.slice(0, Math.max(1, entries.length - scrollOffset)) : entries;
+
   return (
     <>
       {loginCode ? (
         <PokeLoginScreen info={loginCode} />
       ) : (
-        <Box flexDirection="column" paddingX={1} paddingY={1}>
-          <Header cwd={process.cwd()} gitSummary={gitSummary} />
-          <Box flexDirection="column" flexGrow={1}>
-            {entries.map((e) => {
+        <Box flexDirection="column" height={termRows} paddingX={1}>
+          <Box flexShrink={0}>
+            <Header cwd={process.cwd()} gitSummary={gitSummary} />
+          </Box>
+          <Box
+            flexDirection="column"
+            flexGrow={1}
+            justifyContent="flex-end"
+            overflow="hidden"
+          >
+            {visibleEntries.map((e) => {
               switch (e.kind) {
                 case "user":
                   return <UserMessage key={e.id} text={e.text} />;
@@ -649,20 +793,28 @@ export function App() {
               }
             })}
           </Box>
-          {liveProgress && <ProgressBarWidget event={liveProgress} />}
-          {pendingPermission && <PermissionPrompt pending={pendingPermission} />}
-          {slashOpen && <SlashMenu commands={slashMatches} selected={slashIndex} />}
-          <InputBox value={input} cursor={cursor} waiting={waiting} waitingSecs={waitSecs} />
-          <StatusBar
-            connected={connected}
-            reconnecting={reconnecting}
-            permissionMode={permMode}
-            toolCount={tunnel.listTools().length}
-            skillCount={skills.length}
-            healthSummary={healthSummary}
-            hasResourceWarning={hasResourceWarning}
-          />
-          <Text color={theme.faint}> </Text>
+          <Box flexDirection="column" flexShrink={0}>
+            {liveProgress && <ProgressBarWidget event={liveProgress} />}
+            {pendingPermission && <PermissionPrompt pending={pendingPermission} />}
+            {slashOpen && <SlashMenu commands={slashMatches} selected={slashIndex} />}
+            <InputBox
+              value={input}
+              cursor={cursor}
+              waiting={waiting}
+              waitingSecs={waitSecs}
+              queuedMessages={queuedMessages}
+              scrollOffset={scrollOffset}
+            />
+            <StatusBar
+              connected={connected}
+              reconnecting={reconnecting}
+              permissionMode={permMode}
+              toolCount={tunnel.listTools().length}
+              skillCount={skills.length}
+              healthSummary={healthSummary}
+              hasResourceWarning={hasResourceWarning}
+            />
+          </Box>
         </Box>
       )}
     </>

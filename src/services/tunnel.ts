@@ -25,9 +25,10 @@ const CONFIG_DIR = join(homedir(), ".config", "pokeclaw");
 const STATE_PATH = join(CONFIG_DIR, "state.json");
 
 export interface ToolCallEvent {
-  type: "tool-start" | "tool-end";
+  type: "tool-start" | "tool-output" | "tool-end";
   name: string;
   args: Record<string, unknown>;
+  chunk?: string;
   output?: string;
   isError?: boolean;
   ms?: number;
@@ -202,7 +203,11 @@ export class TunnelService {
       output = `Error: permission denied by user for tool "${toolName}". Ask the user or proceed without it.`;
       isError = true;
     } else {
-      const result = await this.toolManager.execute(toolName, args, { cwd: process.cwd() });
+      const result = await this.toolManager.execute(toolName, args, {
+        cwd: process.cwd(),
+        onOutput: (chunk) =>
+          this.emitToolEvent({ type: "tool-output", name: toolName, args, chunk }),
+      });
       output = result.output;
       isError = result.isError ?? false;
       images = result.images;

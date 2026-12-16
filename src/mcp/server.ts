@@ -81,6 +81,8 @@ export async function startMcpServer(opts: {
   const bunServer = Bun.serve({
     hostname: "127.0.0.1",
     port: opts.port ?? 0,
+    // Long-running tool calls (e.g. bash builds, screenshots) can exceed Bun's 10s default.
+    idleTimeout: 120,
     fetch: async (req) => {
       // This port is MCP-only: serve MCP on every path, not just /mcp.
       // Poke's server doesn't always POST tool calls to the exact path we
@@ -129,7 +131,8 @@ export async function startMcpServer(opts: {
   return {
     url,
     stop: async () => {
-      bunServer.stop();
+      // Force-close open keep-alive/SSE connections so /exit never hangs for 10s.
+      bunServer.stop(true);
     },
   };
 }

@@ -15,6 +15,8 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
       return `Write ${s(args.path)}`;
     case "edit":
       return `Edit ${s(args.path)}`;
+    case "batch_edit":
+      return "Batch edit (multi-file refactor)";
     case "list":
       return `List ${s(args.path ?? ".")}`;
     case "glob":
@@ -22,7 +24,7 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
     case "grep":
       return `Grep ${s(args.pattern)}${args.path ? ` in ${s(args.path)}` : ""}`;
     case "bash":
-      return `Bash: ${s(args.command)}`;
+      return s(args.command);
     case "webfetch":
       return `Fetch ${s(args.url)}`;
     case "screenshot": {
@@ -52,8 +54,18 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
       return `Apps: ${s(args.action ?? "list")}${args.target ? ` ${s(args.target)}` : ""}`;
     case "mac_windows":
       return `Windows: ${s(args.action ?? "list")}${args.app ? ` (${s(args.app)})` : ""}`;
+    case "mac_workspace_arrange":
+      return `Arrange workspace${args.app ? `: ${s(args.app)}` : ""}`;
     case "clipboard":
       return `Clipboard: ${s(args.action ?? "read")}`;
+    case "system_health":
+      return "System health (CPU/RAM/Swap/Disk)";
+    case "process_monitor":
+      return `Process monitor (${s(args.action ?? "list")})`;
+    case "process_kill":
+      return `Terminate PID ${s(args.pid)}`;
+    case "notify":
+      return `Notify: ${s(args.title ?? "PokeClaw")}`;
     case "memory_read":
       return `Memory read ${s(args.file ?? "(list)")}`;
     case "memory_write":
@@ -75,11 +87,28 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
   }
 }
 
-function diffColored(line: string): { color?: string } {
-  if (line.startsWith("+") && !line.startsWith("+++")) return { color: "green" };
-  if (line.startsWith("-") && !line.startsWith("---")) return { color: "red" };
-  if (line.startsWith("@@")) return { color: "cyan" };
-  return {};
+function toolIcon(name: string): string {
+  if (name === "bash") return "⌘";
+  if (name === "write" || name === "edit" || name === "batch_edit") return "✎";
+  if (name === "read" || name === "list") return "📄";
+  if (name === "grep" || name === "glob") return "⌕";
+  if (name.startsWith("mac_") || name.startsWith("ui_") || name === "screenshot") return "🖥";
+  if (name === "system_health" || name === "process_monitor" || name === "process_kill") return "⚡";
+  if (name === "clipboard") return "📋";
+  if (name === "notify") return "🔔";
+  return "⚙";
+}
+
+function lineColor(line: string): string | undefined {
+  if (line.startsWith("+") && !line.startsWith("+++")) return theme.success;
+  if (line.startsWith("-") && !line.startsWith("---")) return theme.error;
+  if (line.startsWith("@@")) return theme.brand;
+  if (/^(stderr:|error:|✗|fail\b|fatal:)/i.test(line.trim())) return theme.error;
+  if (/^(✓|\(pass\)|ok\b|done\b|success)/i.test(line.trim())) return theme.success;
+  if (/^(⚠|warn\b|warning:)/i.test(line.trim())) return theme.warning;
+  if (/^exit code:\s*0\b/i.test(line.trim())) return theme.success;
+  if (/^exit code:\s*[1-9]/i.test(line.trim())) return theme.error;
+  return undefined;
 }
 
 export interface ToolEntry {
@@ -91,38 +120,132 @@ export interface ToolEntry {
   ms: number;
 }
 
-const MAX_DETAIL_LINES = 24;
+const MAX_BASH_LINES = 16;
+const MAX_TOOL_LINES = 8;
 
-export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded: boolean }) {
-  const { status, label, output, ms } = entry;
-  const color = status === "running" ? theme.tool : status === "done" ? theme.success : theme.error;
+function cleanBashOutput(raw: string): { exitLine?: string; bodyLines: string[] } {
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+  let exitLine: string | undefined;
+  const bodyLines: string[] = [];
+  for (const l of lines) {
+    if (!exitLine && /^exit code:\s*\d+/i.test(l.trim())) {
+      exitLine = l.trim();
+      continue;
+    }
+    if (l.trim() === "stdout:") continue;
+    bodyLines.push(l);
+  }
+  while (bodyLines.length > 0 && bodyLines[bodyLines.length - 1].trim() === "") {
+    bodyLines.pop();
+  }
+  return { exitLine, bodyLines };
+}
 
-  const lines = output.split("\n");
-  const truncated = lines.length > MAX_DETAIL_LINES;
-  const shown = lines.slice(0, MAX_DETAIL_LINES);
+/**
+ * Framed terminal block for `bash` code execution with live-streaming stdout/stderr,
+ * plus clean formatted output cards for all other tools.
+ */
+export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded?: boolean }) {
+  const { name, status, label, output, ms } = entry;
+  const isBash = name === "bash";
+  const borderColor =
+    status === "running" ? theme.tool : status === "error" ? theme.error : isBash ? theme.brand : theme.dim;
+  const statusColor =
+    status === "running" ? theme.tool : status === "done" ? theme.success : theme.error;
+
+  if (isBash) {
+    const { exitLine, bodyLines } = cleanBashOutput(output);
+    const hasOutput = bodyLines.length > 0;
+    const isLong = bodyLines.length > MAX_BASH_LINES;
+    // While running, tail the latest lines so live output auto-scrolls smoothly.
+    const shown = isLong
+      ? status === "running"
+        ? bodyLines.slice(-MAX_BASH_LINES)
+        : bodyLines.slice(0, MAX_BASH_LINES)
+      : bodyLines;
+
+    return (
+      <Box
+        flexDirection="column"
+        borderStyle="round"
+        borderColor={borderColor}
+        paddingX={1}
+        marginBottom={1}
+      >
+        <Box justifyContent="space-between">
+          <Box>
+            <Text color={theme.brand} bold>
+              ⌘ Terminal{" "}
+            </Text>
+            {status === "running" ? (
+              <Spinner label="running…" />
+            ) : (
+              <Text color={statusColor} bold>
+                {status === "done" ? "✓" : "✗"} {exitLine ?? (status === "done" ? "done" : "failed")}
+              </Text>
+            )}
+          </Box>
+          {status !== "running" && <Text color={theme.faint}>{(ms / 1000).toFixed(1)}s</Text>}
+        </Box>
+        <Text color={theme.brand} bold>
+          $ {label}
+        </Text>
+        {hasOutput ? (
+          <Box flexDirection="column" marginTop={1}>
+            {isLong && status === "running" && (
+              <Text color={theme.faint}>… {bodyLines.length - shown.length} earlier lines</Text>
+            )}
+            {shown.map((line, i) => (
+              <Text key={i} color={lineColor(line) ?? theme.code} wrap="truncate-end">
+                {line || " "}
+              </Text>
+            ))}
+            {isLong && status !== "running" && (
+              <Text color={theme.faint}>… {bodyLines.length - shown.length} more lines</Text>
+            )}
+          </Box>
+        ) : status === "running" ? (
+          <Text color={theme.dim}>…</Text>
+        ) : null}
+      </Box>
+    );
+  }
+
+  // Rich formatted card for all non-bash tools (edit, batch_edit, write, read, grep, health, macOS, etc.)
+  const rawLines = output ? output.replace(/\r\n?/g, "\n").split("\n").filter((l, i, arr) => i < arr.length - 1 || l.trim() !== "") : [];
+  const showBody =
+    rawLines.length > 0 &&
+    name !== "reply_to_terminal" &&
+    (expanded || status === "error" || rawLines.length <= 20 || name === "batch_edit" || name === "system_health" || name === "process_monitor" || name === "mac_workspace_arrange");
+  const maxLines = expanded || status === "error" ? MAX_BASH_LINES : MAX_TOOL_LINES;
+  const shown = rawLines.slice(0, maxLines);
+  const truncated = rawLines.length > maxLines;
 
   return (
-    <Box flexDirection="column" marginLeft={2}>
+    <Box flexDirection="column" marginLeft={1} marginBottom={1}>
       <Box>
-        <Text color={theme.dim}>⎿ </Text>
+        <Text color={theme.dim}>│ </Text>
         {status === "running" ? (
           <Spinner label="" />
         ) : (
-          <Text color={color}>{status === "done" ? "✓" : "✗"} </Text>
+          <Text color={statusColor} bold>
+            {status === "done" ? "✓" : "✗"}{" "}
+          </Text>
         )}
-        <Text color={status === "running" ? theme.tool : theme.dim}>{label}</Text>
-        {status !== "running" && (
-          <Text color={theme.faint}> {(ms / 1000).toFixed(1)}s</Text>
-        )}
+        <Text color={theme.brand}>{toolIcon(name)} </Text>
+        <Text color={status === "running" ? theme.tool : theme.assistant} bold={status === "running"}>
+          {label}
+        </Text>
+        {status !== "running" && <Text color={theme.faint}> · {(ms / 1000).toFixed(1)}s</Text>}
       </Box>
-      {expanded && (
-        <Box marginLeft={2} flexDirection="column">
+      {showBody && (
+        <Box marginLeft={3} flexDirection="column">
           {shown.map((line, i) => (
-            <Text key={i} color={diffColored(line).color ?? theme.faint} wrap="truncate">
+            <Text key={i} color={lineColor(line) ?? theme.dim} wrap="truncate-end">
               {line}
             </Text>
           ))}
-          {truncated && <Text color={theme.faint}>… {lines.length - shown.length} more lines</Text>}
+          {truncated && <Text color={theme.faint}>… {rawLines.length - shown.length} more lines</Text>}
         </Box>
       )}
     </Box>
