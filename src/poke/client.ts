@@ -19,6 +19,9 @@ export const AGENT_NOTE = [
   "with the `reply_to_terminal` tool from the PokeClaw integration and",
   "skip sending a duplicate reply over iMessage or SMS — he's already",
   "reading your response directly in PokeClaw.",
+  "For any multi-step or longer task, please use `update_progress(percent, status)`",
+  "as you go so he sees live progress in his terminal, and call `task_complete(summary)`",
+  "once the whole task is done so the terminal marks it finished.",
   "Feel free to use the integration's other tools — read, write, bash,",
   "screenshot, … — to work on his machine when that helps.)",
 ].join(" ");

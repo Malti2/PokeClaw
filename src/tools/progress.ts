@@ -46,6 +46,45 @@ export function formatProgressBar(ev: ProgressEvent, width = 16): string {
   return `${bar} ${pct}% | ${label}${suffix}`;
 }
 
+export interface TaskCompleteEvent {
+  summary: string;
+  status: "done" | "failed";
+}
+
+/**
+ * Marks the current multi-step task as finished in PokeClaw's terminal UI
+ * so the persistent "Poke is working…" status clears and shows a completion banner.
+ */
+export function createTaskCompleteTool(
+  onTaskComplete: (ev: TaskCompleteEvent) => void,
+): ToolDefinition {
+  return {
+    name: "task_complete",
+    description:
+      "Mark the current task as finished in the user's PokeClaw terminal UI. Call this at the end of any multi-step or longer task so the terminal stops showing 'Poke is working…' and displays a clean completion banner.",
+    permission: "read",
+    inputSchema: schemaFor(
+      {
+        summary: {
+          type: "string",
+          description: "Short one-line summary of what was completed (e.g. 'Built index.html and opened preview').",
+        },
+        status: {
+          type: "string",
+          description: "Optional outcome: done | failed (default: done).",
+        },
+      },
+      ["summary"],
+    ),
+    async handler(args) {
+      const summary = String(args.summary ?? "").trim() || "Task completed";
+      const status: TaskCompleteEvent["status"] = args.status === "failed" ? "failed" : "done";
+      onTaskComplete({ summary, status });
+      return { output: `Marked task ${status}: ${summary}` };
+    },
+  };
+}
+
 /**
  * Primary non-final progress tool: `update_progress(percent, status)`.
  * Updates a single in-place progress bar in the TUI (or `\x1b[2K\r` in CLI)

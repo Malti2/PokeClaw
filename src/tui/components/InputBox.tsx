@@ -8,6 +8,8 @@ export interface InputBoxProps {
   cursor: number;
   waiting: boolean;
   waitingSecs: number;
+  /** Shown when Poke is still running background tools or an active task not yet marked complete. */
+  activeTaskLabel?: string;
   queuedMessages?: string[];
   scrollOffset?: number;
 }
@@ -22,9 +24,11 @@ export function InputBox({
   cursor,
   waiting,
   waitingSecs,
+  activeTaskLabel,
   queuedMessages = [],
   scrollOffset = 0,
 }: InputBoxProps) {
+  const isBusy = waiting || Boolean(activeTaskLabel);
   const lines = value.split("\n");
   let remaining = cursor;
   let cursorLine = 0;
@@ -40,10 +44,16 @@ export function InputBox({
 
   return (
     <Box flexDirection="column" flexShrink={0}>
-      {waiting && (
+      {isBusy && (
         <Box marginBottom={0}>
-          <Spinner label={`Poke is working… ${waitingSecs}s`} />
-          <Text color={theme.faint}> · Esc abort</Text>
+          <Spinner
+            label={
+              activeTaskLabel
+                ? `🌴 Poke arbeitet (${activeTaskLabel})…${waitingSecs > 0 ? ` ${waitingSecs}s` : ""}`
+                : `🌴 Poke arbeitet… ${waitingSecs}s`
+            }
+          />
+          {waiting && <Text color={theme.faint}> · Esc abort</Text>}
         </Box>
       )}
       {queuedMessages.length > 0 && (
@@ -60,7 +70,7 @@ export function InputBox({
       )}
       <Box
         borderStyle="round"
-        borderColor={waiting ? theme.brand : theme.dim}
+        borderColor={isBusy ? theme.brand : theme.dim}
         paddingX={1}
         flexDirection="column"
       >
