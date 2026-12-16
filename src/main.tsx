@@ -195,6 +195,7 @@ daemonCmd
       return "allow";
     });
     tunnel.onToolEvent((ev) => {
+      if (ev.type === "tool-output") return;
       if (ev.type === "tool-start") {
         activeTool = ev.name;
         console.log(`[${ts()}] [tool] ${ev.name} …`);
@@ -325,7 +326,22 @@ program.action(async () => {
     process.exit(child.exitCode ?? 0);
   }
 
-  render(<Root />);
+  // Enter alternate screen buffer, clear terminal, and enable SGR mouse-wheel scrolling
+  // so the chat bar stays pinned to the bottom even while scrolling up.
+  let restoredScreen = false;
+  const restoreScreen = () => {
+    if (restoredScreen || !process.stdout.isTTY) return;
+    restoredScreen = true;
+    process.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l");
+  };
+  if (process.stdout.isTTY) {
+    process.stdout.write("\x1b[?1049h\x1b[2J\x1b[H\x1b[?1000h\x1b[?1006h");
+    process.once("exit", restoreScreen);
+  }
+
+  const instance = render(<Root />);
+  await instance.waitUntilExit();
+  restoreScreen();
 });
 
 async function runPrint(query: string): Promise<void> {
@@ -362,6 +378,7 @@ async function runPrint(query: string): Promise<void> {
   });
   tunnel.onToolEvent((ev) => {
     if (ev.name === "update_progress" || ev.name === "progress_update") return;
+    if (ev.type === "tool-output") return;
     finishProgressLine();
     if (ev.type === "tool-start") {
       console.error(`[tool] ${ev.name} …`);

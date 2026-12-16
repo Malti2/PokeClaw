@@ -15,6 +15,8 @@ import { getSystemHealth, listTopProcesses } from "../src/services/system-monito
 import { buildLaunchAgentPlist } from "../src/services/daemon";
 import { syncMachineContext } from "../src/workspace/machine-sync";
 import { renderMarkdown } from "../src/tui/markdown";
+import { decideEnterAction } from "../src/tui/App";
+import { bashTool } from "../src/tools/bash";
 import { ToolManager } from "../src/tools/manager";
 
 describe("Power Upgrade Suite", () => {
@@ -174,6 +176,25 @@ describe("Power Upgrade Suite", () => {
     ].join("\n");
     const nodes = renderMarkdown(md);
     expect(nodes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test("decideEnterAction handles idle send, 1x Enter queue, and 2x Enter force-send", () => {
+    expect(decideEnterAction({ waiting: false, trimmedInput: "hi", queuedCount: 0 })).toBe("send-now");
+    expect(decideEnterAction({ waiting: false, trimmedInput: "", queuedCount: 0 })).toBe("noop");
+    expect(decideEnterAction({ waiting: true, trimmedInput: "next", queuedCount: 0 })).toBe("queue");
+    expect(decideEnterAction({ waiting: true, trimmedInput: "", queuedCount: 1 })).toBe("force-send-queued");
+    expect(decideEnterAction({ waiting: true, trimmedInput: "", queuedCount: 0 })).toBe("noop");
+  });
+
+  test("bashTool streams live stdout chunks via ctx.onOutput", async () => {
+    const chunks: string[] = [];
+    const res = await bashTool.handler(
+      { command: "echo line1 && echo line2" },
+      { cwd: process.cwd(), onOutput: (c) => chunks.push(c) },
+    );
+    expect(res.isError).toBeFalsy();
+    expect(chunks.join("")).toContain("line1");
+    expect(chunks.join("")).toContain("line2");
   });
 
   test("ToolManager registers all new power-upgrade tools", () => {

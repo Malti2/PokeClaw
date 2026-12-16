@@ -7,6 +7,8 @@ export type PermissionLevel = "read" | "write" | "bash";
 
 export interface ToolContext {
   cwd: string;
+  /** Optional live output callback for streaming stdout/stderr into the TUI. */
+  onOutput?: (chunk: string) => void;
 }
 
 export interface ToolImage {
