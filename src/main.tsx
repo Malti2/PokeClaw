@@ -342,6 +342,7 @@ program.action(async () => {
   const instance = render(<Root />);
   await instance.waitUntilExit();
   restoreScreen();
+  process.exit(0);
 });
 
 async function runPrint(query: string): Promise<void> {

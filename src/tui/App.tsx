@@ -165,6 +165,11 @@ export function App() {
     setEntries((prev) => [...prev, e]);
   }, []);
 
+  const quitCleanly = useCallback(() => {
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+    void Promise.race([tunnel.stop().catch(() => {}), timeout]).finally(() => exit());
+  }, [tunnel, exit]);
+
   // Track terminal height on resize so the bottom chat bar stays pinned.
   useEffect(() => {
     if (!stdout) return;
@@ -488,7 +493,7 @@ export function App() {
           });
           break;
         case "/exit":
-          void tunnel.stop().finally(() => exit());
+          quitCleanly();
           break;
         default:
           pushEntry({ kind: "error", id: uid(), text: `Unknown command "${name}". Try /help.` });
@@ -637,7 +642,7 @@ export function App() {
     }
 
     if (key.ctrl && ch === "c") {
-      void tunnel.stop().finally(() => exit());
+      quitCleanly();
       return;
     }
 
