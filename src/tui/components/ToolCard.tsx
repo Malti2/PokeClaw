@@ -123,6 +123,18 @@ export interface ToolEntry {
 const MAX_BASH_LINES = 16;
 const MAX_TOOL_LINES = 8;
 
+/**
+ * Collapse multi-line shell commands / heredocs into a single clean terminal line
+ * so large `cat <<'EOF'` scripts never overflow Ink's bordered ToolCard.
+ */
+export function formatBashCommand(raw: string, maxLen = 110): { line: string; extraLines: number } {
+  const normalized = raw.replace(/\r\n?/g, "\n").trim();
+  const lines = normalized.split("\n");
+  const first = lines[0].replace(/\s+/g, " ").trim();
+  const truncated = first.length > maxLen ? first.slice(0, maxLen - 1) + "…" : first;
+  return { line: truncated, extraLines: Math.max(0, lines.length - 1) };
+}
+
 function cleanBashOutput(raw: string): { exitLine?: string; bodyLines: string[] } {
   const lines = raw.replace(/\r\n?/g, "\n").split("\n");
   let exitLine: string | undefined;
@@ -154,6 +166,7 @@ export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded?: boo
     status === "running" ? theme.tool : status === "done" ? theme.success : theme.error;
 
   if (isBash) {
+    const { line: cmdLine, extraLines } = formatBashCommand(label);
     const { exitLine, bodyLines } = cleanBashOutput(output);
     const hasOutput = bodyLines.length > 0;
     const isLong = bodyLines.length > MAX_BASH_LINES;
@@ -170,12 +183,13 @@ export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded?: boo
         borderStyle="round"
         borderColor={borderColor}
         paddingX={1}
+        marginLeft={1}
         marginBottom={1}
       >
         <Box justifyContent="space-between">
           <Box>
             <Text color={theme.brand} bold>
-              ⌘ Terminal{" "}
+              🌴 Poke · Terminal{" "}
             </Text>
             {status === "running" ? (
               <Spinner label="running…" />
@@ -187,13 +201,20 @@ export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded?: boo
           </Box>
           {status !== "running" && <Text color={theme.faint}>{(ms / 1000).toFixed(1)}s</Text>}
         </Box>
-        <Text color={theme.brand} bold>
-          $ {label}
-        </Text>
+        <Box>
+          <Text color={theme.brand} bold wrap="truncate-end">
+            $ {cmdLine}
+          </Text>
+          {extraLines > 0 && (
+            <Text color={theme.faint}> (+{extraLines} {extraLines === 1 ? "line" : "lines"})</Text>
+          )}
+        </Box>
         {hasOutput ? (
           <Box flexDirection="column" marginTop={1}>
             {isLong && status === "running" && (
-              <Text color={theme.faint}>… {bodyLines.length - shown.length} earlier lines</Text>
+              <Text color={theme.faint} wrap="truncate-end">
+                … {bodyLines.length - shown.length} earlier lines
+              </Text>
             )}
             {shown.map((line, i) => (
               <Text key={i} color={lineColor(line) ?? theme.code} wrap="truncate-end">
@@ -201,7 +222,9 @@ export function ToolCard({ entry, expanded }: { entry: ToolEntry; expanded?: boo
               </Text>
             ))}
             {isLong && status !== "running" && (
-              <Text color={theme.faint}>… {bodyLines.length - shown.length} more lines</Text>
+              <Text color={theme.faint} wrap="truncate-end">
+                … {bodyLines.length - shown.length} more lines
+              </Text>
             )}
           </Box>
         ) : status === "running" ? (

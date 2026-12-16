@@ -6,10 +6,13 @@ import { buildUnifiedDiff, previewToolDiff } from "../src/tools/diff";
 import { batchEditTool } from "../src/tools/batch-edit";
 import {
   createProgressTool,
+  createTaskCompleteTool,
   createUpdateProgressTool,
   formatProgressBar,
   type ProgressEvent,
+  type TaskCompleteEvent,
 } from "../src/tools/progress";
+import { formatBashCommand } from "../src/tui/components/ToolCard";
 import { getGitSnapshot, gitContextNote } from "../src/services/git-watcher";
 import { getSystemHealth, listTopProcesses } from "../src/services/system-monitor";
 import { buildLaunchAgentPlist } from "../src/services/daemon";
@@ -177,6 +180,20 @@ describe("Power Upgrade Suite", () => {
     ].join("\n");
     const nodes = renderMarkdown(md);
     expect(nodes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test("task_complete marks tasks done/failed and emits completion event", async () => {
+    const events: TaskCompleteEvent[] = [];
+    const tool = createTaskCompleteTool((ev) => events.push(ev));
+    const res = await tool.handler({ summary: "Built website and verified preview" }, { cwd: process.cwd() });
+    expect(res.isError).toBeFalsy();
+    expect(events).toEqual([{ summary: "Built website and verified preview", status: "done" }]);
+  });
+
+  test("formatBashCommand collapses multi-line heredocs to one clean line so borders never break", () => {
+    const res = formatBashCommand("cat > index.html <<'EOF'\n<!doctype html>\n<html></html>\nEOF");
+    expect(res.line).toBe("cat > index.html <<'EOF'");
+    expect(res.extraLines).toBe(3);
   });
 
   test("stripSgrMouseEvents strips batched/split trackpad sequences without leaking artifacts", () => {

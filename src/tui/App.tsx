@@ -140,6 +140,8 @@ export function App() {
   const [cursor, setCursor] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [waitSecs, setWaitSecs] = useState(0);
+  const [activeTools, setActiveTools] = useState<string[]>([]);
+  const [taskActive, setTaskActive] = useState(false);
   const [queuedMessages, setQueuedMessages] = useState<string[]>([]);
   const [liveProgress, setLiveProgress] = useState<ProgressEvent | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermissionState | null>(null);
@@ -155,6 +157,7 @@ export function App() {
   );
   const warnedResourcesRef = useRef(false);
   const lastAssistantRef = useRef<string>("");
+  const taskStartedAtRef = useRef<number | null>(null);
 
   const { tunnel, session, skills, workspaceDir } = useMemo(() => createAgentStack(), []);
   const abortRef = useRef<AbortController | null>(null);
@@ -193,10 +196,18 @@ export function App() {
 
   // Wire tunnel events + permission handler once.
   useEffect(() => {
+    const HIDDEN_TOOL_CARDS = new Set([
+      "update_progress",
+      "progress_update",
+      "task_complete",
+      "reply_to_terminal",
+    ]);
     const off = tunnel.onToolEvent((ev) => {
-      // Progress tools render in the dedicated in-place ProgressBarWidget instead of spamming ToolCards.
-      if (ev.name === "update_progress" || ev.name === "progress_update") return;
+      // Internal progress/reply/completion tools render in dedicated widgets, not noisy ToolCards.
+      if (HIDDEN_TOOL_CARDS.has(ev.name)) return;
       if (ev.type === "tool-start") {
+        if (taskStartedAtRef.current === null) taskStartedAtRef.current = Date.now();
+        setActiveTools((prev) => [...prev, ev.name]);
         const entry: ToolEntry = {
           id: uid(),
           name: ev.name,
@@ -224,6 +235,11 @@ export function App() {
           return next;
         });
       } else {
+        setActiveTools((prev) => {
+          const i = prev.indexOf(ev.name);
+          if (i < 0) return prev;
+          return [...prev.slice(0, i), ...prev.slice(i + 1)];
+        });
         setEntries((prev) => {
           const idx = prev.findIndex(
             (e) => e.kind === "tool" && e.entry.name === ev.name && e.entry.status === "running",
@@ -246,7 +262,39 @@ export function App() {
     });
 
     const offProgress = tunnel.onProgressEvent((ev) => {
+      if (taskStartedAtRef.current === null) taskStartedAtRef.current = Date.now();
       setLiveProgress(ev);
+      const isDone = ev.status === "done" || (ev.percent !== undefined && ev.percent >= 100);
+      setTaskActive(!isDone);
+    });
+
+    const offTaskComplete = tunnel.onTaskCompleteEvent((ev) => {
+      const elapsedMs = taskStartedAtRef.current ? Date.now() - taskStartedAtRef.current : 0;
+      taskStartedAtRef.current = null;
+      setTaskActive(false);
+      setLiveProgress({
+        percent: 100,
+        message: ev.summary,
+        status: ev.status === "failed" ? "error" : "done",
+      });
+      setEntries((prev) => [
+        ...prev,
+        {
+          kind: "system",
+          id: uid(),
+          text:
+            ev.status === "failed"
+              ? `✗ Aufgabe fehlgeschlagen: ${ev.summary}`
+              : `✓ Aufgabe erledigt: ${ev.summary}`,
+        },
+      ]);
+      // Only send a macOS notification banner for longer tasks (>= 45s).
+      if (elapsedMs >= 45_000) {
+        sendMacNotification(
+          ev.status === "failed" ? "PokeClaw — Aufgabe fehlgeschlagen" : "PokeClaw — Aufgabe erledigt",
+          ev.summary.slice(0, 140),
+        );
+      }
     });
 
     tunnel.setPermissionHandler(({ tool, args }) => {
@@ -288,19 +336,28 @@ export function App() {
       tunnel.setLoginCodeHandler(null);
       off();
       offProgress();
+      offTaskComplete();
     };
   }, [tunnel]);
 
-  // Waiting elapsed-time ticker.
+  const isBusy = waiting || activeTools.length > 0 || taskActive;
+  const activeTaskLabel =
+    activeTools.length > 0
+      ? activeTools[activeTools.length - 1]
+      : taskActive
+        ? (liveProgress?.message || "Aufgabe läuft")
+        : undefined;
+
+  // Waiting / active-task elapsed-time ticker.
   useEffect(() => {
-    if (!waiting) {
+    if (!isBusy) {
       setWaitSecs(0);
       return;
     }
     const started = Date.now();
     const timer = setInterval(() => setWaitSecs(Math.floor((Date.now() - started) / 1000)), 500);
     return () => clearInterval(timer);
-  }, [waiting]);
+  }, [isBusy]);
 
   const runSlash = useCallback(
     (cmd: string) => {
@@ -530,10 +587,6 @@ export function App() {
           setConnected(tunnel.isConnected);
           setReconnecting(tunnel.isReconnecting);
           setGitSummary(getGitSnapshot().summary);
-          if (Date.now() - startedAt >= 8000) {
-            const preview = answer.replace(/\s+/g, " ").trim().slice(0, 140);
-            sendMacNotification("PokeClaw — Task Complete", preview || "Poke finished your request.");
-          }
         } catch (e) {
           // Suppress noisy abort error when user double-Enter force-sent a new message.
           if (!forceSendNextRef.current) {
@@ -662,11 +715,12 @@ export function App() {
       return;
     }
 
-    // Esc aborts current wait (or jumps back to bottom if scrolled).
+    // Esc aborts current wait / clears active task (or jumps back to bottom if scrolled).
     if (key.escape) {
-      if (waiting) {
+      if (waiting || taskActive) {
         queueRef.current = [];
         setQueuedMessages([]);
+        setTaskActive(false);
         abortRef.current?.abort();
       } else if (scrollOffset > 0) {
         setScrollOffset(0);
@@ -808,6 +862,7 @@ export function App() {
               cursor={cursor}
               waiting={waiting}
               waitingSecs={waitSecs}
+              activeTaskLabel={activeTaskLabel}
               queuedMessages={queuedMessages}
               scrollOffset={scrollOffset}
             />

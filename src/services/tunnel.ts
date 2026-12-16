@@ -1,6 +1,6 @@
 import { PokeTunnel, login, logout, isLoggedIn, getToken } from "poke";
 import { ToolManager } from "../tools/manager";
-import type { ProgressEvent } from "../tools/progress";
+import type { ProgressEvent, TaskCompleteEvent } from "../tools/progress";
 import type { ToolDefinition, ToolImage } from "../tools/types";
 import type { Skill } from "../skills/loader";
 import { startMcpServer, type McpServerHandle } from "../mcp/server";
@@ -59,6 +59,7 @@ export class TunnelService {
   private connecting: Promise<void> | null = null;
   private toolListeners = new Set<(e: ToolCallEvent) => void>();
   private progressListeners = new Set<(e: ProgressEvent) => void>();
+  private taskCompleteListeners = new Set<(e: TaskCompleteEvent) => void>();
   private permissionHandler: ((req: PermissionRequest) => Promise<PermissionDecision>) | null = null;
   private permissionMode: PermissionMode;
   private sessionAllowedTools = new Set<string>();
@@ -89,6 +90,7 @@ export class TunnelService {
     this.toolManager = new ToolManager({
       onReplyToTerminal: (answer) => this.onReplyToTerminal?.(answer),
       onProgress: (ev) => this.emitProgressEvent(ev),
+      onTaskComplete: (ev) => this.emitTaskCompleteEvent(ev),
       disabledTools: opts.disabledTools,
       skills: opts.skills,
       workspaceDir: opts.workspaceDir,
@@ -107,6 +109,22 @@ export class TunnelService {
   onProgressEvent(listener: (e: ProgressEvent) => void): () => void {
     this.progressListeners.add(listener);
     return () => this.progressListeners.delete(listener);
+  }
+
+  /** Live task completion events (`task_complete` tool) for the TUI / CLI. */
+  onTaskCompleteEvent(listener: (e: TaskCompleteEvent) => void): () => void {
+    this.taskCompleteListeners.add(listener);
+    return () => this.taskCompleteListeners.delete(listener);
+  }
+
+  private emitTaskCompleteEvent(e: TaskCompleteEvent): void {
+    for (const l of this.taskCompleteListeners) {
+      try {
+        l(e);
+      } catch {
+        // Listener errors must not break tool execution.
+      }
+    }
   }
 
   private emitProgressEvent(e: ProgressEvent): void {

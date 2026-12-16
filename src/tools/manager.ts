@@ -5,7 +5,13 @@ import { globTool } from "./glob";
 import { grepTool } from "./grep";
 import { listTool } from "./list";
 import { readTool } from "./read";
-import { createProgressTool, createUpdateProgressTool, type ProgressEvent } from "./progress";
+import {
+  createProgressTool,
+  createTaskCompleteTool,
+  createUpdateProgressTool,
+  type ProgressEvent,
+  type TaskCompleteEvent,
+} from "./progress";
 import { createReplyTool } from "./reply";
 import { createTodoTools, TodoStore } from "./todo";
 import { webfetchTool } from "./webfetch";
@@ -37,8 +43,10 @@ export interface ToolManagerOptions {
   todoStore?: TodoStore;
   /** Called when Poke invokes `reply_to_terminal` with its answer. */
   onReplyToTerminal?: (answer: string) => void;
-  /** Called when Poke invokes `progress_update` with a chunked progress event. */
+  /** Called when Poke invokes `progress_update` / `update_progress` with a progress event. */
   onProgress?: (ev: ProgressEvent) => void;
+  /** Called when Poke invokes `task_complete` to mark a task as finished. */
+  onTaskComplete?: (ev: TaskCompleteEvent) => void;
   /** Tool names to exclude from the registry (user config). */
   disabledTools?: Set<string>;
   /** Loaded skills; enables the `load_skill` tool when non-empty. */
@@ -95,6 +103,9 @@ export class ToolManager {
     if (opts.onProgress) {
       defs.push(createUpdateProgressTool(opts.onProgress));
       defs.push(createProgressTool(opts.onProgress));
+    }
+    if (opts.onTaskComplete) {
+      defs.push(createTaskCompleteTool(opts.onTaskComplete));
     }
     if (opts.onReplyToTerminal) {
       defs.push(createReplyTool(opts.onReplyToTerminal));
