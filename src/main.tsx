@@ -6,6 +6,7 @@ import { DEFAULT_REPLY_TIMEOUT_MS } from "./agent/session";
 import { createAgentStack } from "./agent/bootstrap";
 import { PokeClient } from "./poke/client";
 import { App } from "./tui/App";
+import { createMouseFilteredStdin } from "./tui/mouse";
 import { OnboardingScreen } from "./tui/Onboarding";
 import { runSetup } from "./setup";
 import { checkAndUpdate, maybeAutoUpdateOnStartup } from "./update";
@@ -339,7 +340,8 @@ program.action(async () => {
     process.once("exit", restoreScreen);
   }
 
-  const instance = render(<Root />);
+  const stdin = process.stdin.isTTY ? createMouseFilteredStdin(process.stdin) : process.stdin;
+  const instance = render(<Root />, { stdin });
   await instance.waitUntilExit();
   restoreScreen();
   process.exit(0);

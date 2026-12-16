@@ -16,6 +16,7 @@ import { buildLaunchAgentPlist } from "../src/services/daemon";
 import { syncMachineContext } from "../src/workspace/machine-sync";
 import { renderMarkdown } from "../src/tui/markdown";
 import { decideEnterAction } from "../src/tui/App";
+import { stripSgrMouseEvents } from "../src/tui/mouse";
 import { bashTool } from "../src/tools/bash";
 import { ToolManager } from "../src/tools/manager";
 
@@ -176,6 +177,28 @@ describe("Power Upgrade Suite", () => {
     ].join("\n");
     const nodes = renderMarkdown(md);
     expect(nodes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test("stripSgrMouseEvents strips batched/split trackpad sequences without leaking artifacts", () => {
+    // Rapid batched trackpad burst (2 up, 1 down)
+    const burst = stripSgrMouseEvents(
+      "\x1b[<64;110;33M\x1b[<64;110;34M\x1b[<65;110;34M",
+    );
+    expect(burst.clean).toBe("");
+    expect(burst.carry).toBe("");
+    expect(burst.wheelDelta).toBe(1);
+
+    // Split across two chunks mid-sequence
+    const part1 = stripSgrMouseEvents("hi\x1b[<64;11");
+    expect(part1.clean).toBe("hi");
+    expect(part1.carry).toBe("\x1b[<64;11");
+    const part2 = stripSgrMouseEvents("0;34M!", part1.carry);
+    expect(part2.clean).toBe("!");
+    expect(part2.carry).toBe("");
+    expect(part2.wheelDelta).toBe(1);
+
+    // Normal arrow keys & Esc stay untouched
+    expect(stripSgrMouseEvents("\x1b[A\x1b").clean).toBe("\x1b[A\x1b");
   });
 
   test("decideEnterAction handles idle send, 1x Enter queue, and 2x Enter force-send", () => {
