@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import { theme } from "./theme";
+import { onMouseWheel } from "./mouse";
 import { Header, StatusBar } from "./components/Chrome";
 import {
   AssistantMessage,
@@ -179,6 +180,16 @@ export function App() {
       stdout.off("resize", onResize);
     };
   }, [stdout]);
+
+  // Smooth trackpad/mouse-wheel scrolling intercepted before Ink sees stdin.
+  useEffect(() => {
+    return onMouseWheel((delta) => {
+      setScrollOffset((o) => {
+        const maxOffset = Math.max(0, entries.length - 1);
+        return Math.max(0, Math.min(maxOffset, o + delta));
+      });
+    });
+  }, [entries.length]);
 
   // Wire tunnel events + permission handler once.
   useEffect(() => {
@@ -616,13 +627,8 @@ export function App() {
   const slashMatches = slashOpen ? filterSlashCommands(input) : [];
 
   useInput((ch, key) => {
-    // Handle SGR mouse wheel sequences cleanly without inserting escape chars into input.
-    if (ch && /^\x1b?\[<\d+;\d+;\d+[Mm]$/.test(ch)) {
-      if (ch.includes("[<64;")) {
-        setScrollOffset((o) => Math.min(Math.max(0, entries.length - 1), o + 2));
-      } else if (ch.includes("[<65;")) {
-        setScrollOffset((o) => Math.max(0, o - 2));
-      }
+    // Defense-in-depth: never let raw SGR mouse escape fragments enter the composer.
+    if (ch && ch.includes("[<")) {
       return;
     }
 
@@ -777,7 +783,7 @@ export function App() {
                 case "user":
                   return <UserMessage key={e.id} text={e.text} />;
                 case "assistant":
-                  return <AssistantMessage key={e.id} text={e.text} stream={e.stream} />;
+                  return <AssistantMessage key={e.id} id={e.id} text={e.text} stream={e.stream} />;
                 case "system":
                   return <SystemMessage key={e.id} text={e.text} />;
                 case "error":

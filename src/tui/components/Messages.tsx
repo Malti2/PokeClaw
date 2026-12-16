@@ -17,15 +17,29 @@ export function UserMessage({ text }: { text: string }) {
   );
 }
 
+// Tracks assistant message IDs that have already finished (or been scrolled past)
+// so remounting them while scrolling never replays the typewriter animation.
+const finishedStreamIds = new Set<string>();
+
 /**
  * Renders Poke's reply with smooth typewriter streaming so text flows cleanly
  * in the terminal instead of popping in as a single wall of text.
  */
-export function AssistantMessage({ text, stream = false }: { text: string; stream?: boolean }) {
-  const [visibleLen, setVisibleLen] = useState(() => (stream ? 0 : text.length));
+export function AssistantMessage({
+  id,
+  text,
+  stream = false,
+}: {
+  id?: string;
+  text: string;
+  stream?: boolean;
+}) {
+  const shouldStream = stream && !(id && finishedStreamIds.has(id));
+  const [visibleLen, setVisibleLen] = useState(() => (shouldStream ? 0 : text.length));
 
   useEffect(() => {
-    if (!stream || visibleLen >= text.length) {
+    if (!shouldStream || visibleLen >= text.length) {
+      if (id) finishedStreamIds.add(id);
       setVisibleLen(text.length);
       return;
     }
@@ -36,13 +50,18 @@ export function AssistantMessage({ text, stream = false }: { text: string; strea
         const next = prev + chunk;
         if (next >= text.length) {
           clearInterval(timer);
+          if (id) finishedStreamIds.add(id);
           return text.length;
         }
         return next;
       });
     }, 16);
-    return () => clearInterval(timer);
-  }, [text, stream]);
+    return () => {
+      clearInterval(timer);
+      // If unmounted mid-stream (e.g. user scrolled away), mark done so scrolling back shows full text.
+      if (id) finishedStreamIds.add(id);
+    };
+  }, [id, text, shouldStream]);
 
   const isStreaming = visibleLen < text.length;
   const shown = isStreaming ? text.slice(0, visibleLen) : text;
