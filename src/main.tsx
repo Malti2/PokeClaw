@@ -20,6 +20,7 @@ import {
 } from "./services/daemon";
 import { getSystemHealth, listTopProcesses, sendMacNotification } from "./services/system-monitor";
 import { launchMenubar } from "./macos/menubar";
+import { formatProgressBar, resolvePercent } from "./tools/progress";
 import {
   getConfigValue,
   loadConfig,
@@ -341,7 +342,27 @@ async function runPrint(query: string): Promise<void> {
     console.error(`[print] auto-allowing ${tool.name} (non-interactive --print)`);
     return "allow";
   });
+  let progressLineOpen = false;
+  const finishProgressLine = () => {
+    if (progressLineOpen) {
+      process.stderr.write("\n");
+      progressLineOpen = false;
+    }
+  };
+  tunnel.onProgressEvent((ev) => {
+    const line = formatProgressBar(ev);
+    const pct = resolvePercent(ev);
+    const isDone = pct === 100 || ev.status === "done";
+    if (process.stderr.isTTY) {
+      process.stderr.write(`\x1b[2K\r${line}${isDone ? "\n" : ""}`);
+      progressLineOpen = !isDone;
+    } else {
+      console.error(line);
+    }
+  });
   tunnel.onToolEvent((ev) => {
+    if (ev.name === "update_progress" || ev.name === "progress_update") return;
+    finishProgressLine();
     if (ev.type === "tool-start") {
       console.error(`[tool] ${ev.name} …`);
     } else {
@@ -356,6 +377,7 @@ async function runPrint(query: string): Promise<void> {
       signal: controller.signal,
       timeoutMs: DEFAULT_REPLY_TIMEOUT_MS,
     });
+    finishProgressLine();
     console.log(answer);
   } catch (e) {
     console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);

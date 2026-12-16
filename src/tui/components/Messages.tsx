@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import { theme } from "../theme";
 import { renderMarkdown } from "../markdown";
-import type { ProgressEvent } from "../../tools/progress";
+import { resolvePercent, type ProgressEvent } from "../../tools/progress";
 
 export function UserMessage({ text }: { text: string }) {
   return (
@@ -59,35 +59,60 @@ export function AssistantMessage({ text, stream = false }: { text: string; strea
   );
 }
 
-export function ProgressMessage({ event }: { event: ProgressEvent }) {
-  const icon =
-    event.status === "done"
-      ? "✓"
-      : event.status === "warn"
-        ? "⚠"
-        : event.status === "error"
-          ? "✗"
-          : "▸";
-  const color =
-    event.status === "done"
-      ? theme.success
+/**
+ * Single live in-place progress bar widget:
+ *   `[████████░░░░░░░░] 50% | running unit tests...`
+ *   `[████████████████] 100% | done ✓`
+ */
+export function ProgressBarWidget({ event, width = 16 }: { event: ProgressEvent; width?: number }) {
+  const pct = resolvePercent(event);
+  const isDone = pct === 100 || event.status === "done";
+  const barColor =
+    event.status === "error"
+      ? theme.error
       : event.status === "warn"
         ? theme.warning
-        : event.status === "error"
-          ? theme.error
+        : isDone
+          ? theme.success
           : theme.brand;
-  const badge =
-    typeof event.step === "number" && typeof event.total === "number"
-      ? `[${event.step}/${event.total}] `
-      : "";
+  const label = event.message.trim() || (isDone ? "done" : "working...");
+
+  if (pct === undefined) {
+    const icon = isDone ? "✓" : event.status === "warn" ? "⚠" : event.status === "error" ? "✗" : "▸";
+    return (
+      <Box marginBottom={1}>
+        <Text color={barColor} bold>
+          {icon}{" "}
+        </Text>
+        <Text color={theme.dim}>{label}</Text>
+      </Box>
+    );
+  }
+
+  const filled = Math.round((pct / 100) * width);
+  const empty = width - filled;
+  const check = isDone && !label.endsWith("✓") ? " ✓" : "";
+
   return (
-    <Box marginLeft={2}>
-      <Text color={color} bold>
-        {icon} {badge}
+    <Box marginBottom={1}>
+      <Text color={theme.dim}>[</Text>
+      <Text color={barColor}>{"█".repeat(filled)}</Text>
+      <Text color={theme.dim}>{"░".repeat(empty)}</Text>
+      <Text color={theme.dim}>] </Text>
+      <Text color={barColor} bold>
+        {String(pct).padStart(3)}%
       </Text>
-      <Text color={theme.dim}>{event.message}</Text>
+      <Text color={theme.faint}> | </Text>
+      <Text color={isDone ? theme.success : theme.assistant}>
+        {label}
+        {check}
+      </Text>
     </Box>
   );
+}
+
+export function ProgressMessage({ event }: { event: ProgressEvent }) {
+  return <ProgressBarWidget event={event} />;
 }
 
 export function SystemMessage({ text }: { text: string }) {

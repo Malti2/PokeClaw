@@ -5,7 +5,7 @@ import { Header, StatusBar } from "./components/Chrome";
 import {
   AssistantMessage,
   ErrorMessage,
-  ProgressMessage,
+  ProgressBarWidget,
   SystemMessage,
   UserMessage,
 } from "./components/Messages";
@@ -30,7 +30,6 @@ import type { ProgressEvent } from "../tools/progress";
 type Entry =
   | { kind: "user"; id: string; text: string }
   | { kind: "assistant"; id: string; text: string; stream?: boolean }
-  | { kind: "progress"; id: string; event: ProgressEvent }
   | { kind: "tool"; entry: ToolEntry }
   | { kind: "system"; id: string; text: string }
   | { kind: "error"; id: string; text: string };
@@ -116,6 +115,7 @@ export function App() {
   const [cursor, setCursor] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [waitSecs, setWaitSecs] = useState(0);
+  const [liveProgress, setLiveProgress] = useState<ProgressEvent | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermissionState | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
   const [connected, setConnected] = useState(false);
@@ -140,6 +140,8 @@ export function App() {
   // Wire tunnel events + permission handler once.
   useEffect(() => {
     const off = tunnel.onToolEvent((ev) => {
+      // Progress tools render in the dedicated in-place ProgressBarWidget instead of spamming ToolCards.
+      if (ev.name === "update_progress" || ev.name === "progress_update") return;
       if (ev.type === "tool-start") {
         const entry: ToolEntry = {
           id: uid(),
@@ -173,7 +175,7 @@ export function App() {
     });
 
     const offProgress = tunnel.onProgressEvent((ev) => {
-      setEntries((prev) => [...prev, { kind: "progress", id: uid(), event: ev }]);
+      setLiveProgress(ev);
     });
 
     tunnel.setPermissionHandler(({ tool, args }) => {
@@ -455,6 +457,7 @@ export function App() {
       pushEntry({ kind: "user", id: uid(), text: trimmed });
       setInput("");
       setCursor(0);
+      setLiveProgress(null);
       setWaiting(true);
       const startedAt = Date.now();
       const controller = new AbortController();
@@ -631,8 +634,6 @@ export function App() {
                   return <UserMessage key={e.id} text={e.text} />;
                 case "assistant":
                   return <AssistantMessage key={e.id} text={e.text} stream={e.stream} />;
-                case "progress":
-                  return <ProgressMessage key={e.id} event={e.event} />;
                 case "system":
                   return <SystemMessage key={e.id} text={e.text} />;
                 case "error":
@@ -648,6 +649,7 @@ export function App() {
               }
             })}
           </Box>
+          {liveProgress && <ProgressBarWidget event={liveProgress} />}
           {pendingPermission && <PermissionPrompt pending={pendingPermission} />}
           {slashOpen && <SlashMenu commands={slashMatches} selected={slashIndex} />}
           <InputBox value={input} cursor={cursor} waiting={waiting} waitingSecs={waitSecs} />
