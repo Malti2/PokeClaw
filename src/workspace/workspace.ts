@@ -8,6 +8,7 @@ Instructions for operating this Mac through PokeClaw. (Poke keeps its own person
 
 ## Replies
 - Send answers to PokeClaw prompts with \`reply_to_terminal\` and skip sending a duplicate reply over iMessage or SMS.
+- Always reply in the same language the user writes in (even though PokeClaw's UI and tools are in English).
 - For multi-step or longer tasks, always report progress with \`update_progress(percent, status)\` and call \`task_complete(summary)\` once the full task is finished.
 
 ## macOS Computer Use Workflow

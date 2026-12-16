@@ -49,8 +49,8 @@ export function InputBox({
           <Spinner
             label={
               activeTaskLabel
-                ? `🌴 Poke arbeitet (${activeTaskLabel})…${waitingSecs > 0 ? ` ${waitingSecs}s` : ""}`
-                : `🌴 Poke arbeitet… ${waitingSecs}s`
+                ? `🌴 Poke is working (${activeTaskLabel})…${waitingSecs > 0 ? ` ${waitingSecs}s` : ""}`
+                : `🌴 Poke is working… ${waitingSecs}s`
             }
           />
           {waiting && <Text color={theme.faint}> · Esc abort</Text>}

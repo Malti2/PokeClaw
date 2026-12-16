@@ -284,14 +284,14 @@ export function App() {
           id: uid(),
           text:
             ev.status === "failed"
-              ? `✗ Aufgabe fehlgeschlagen: ${ev.summary}`
-              : `✓ Aufgabe erledigt: ${ev.summary}`,
+              ? `✗ Task failed: ${ev.summary}`
+              : `✓ Task completed: ${ev.summary}`,
         },
       ]);
       // Only send a macOS notification banner for longer tasks (>= 45s).
       if (elapsedMs >= 45_000) {
         sendMacNotification(
-          ev.status === "failed" ? "PokeClaw — Aufgabe fehlgeschlagen" : "PokeClaw — Aufgabe erledigt",
+          ev.status === "failed" ? "PokeClaw — Task Failed" : "PokeClaw — Task Completed",
           ev.summary.slice(0, 140),
         );
       }
@@ -345,7 +345,7 @@ export function App() {
     activeTools.length > 0
       ? activeTools[activeTools.length - 1]
       : taskActive
-        ? (liveProgress?.message || "Aufgabe läuft")
+        ? (liveProgress?.message || "task running")
         : undefined;
 
   // Waiting / active-task elapsed-time ticker.
@@ -817,12 +817,15 @@ export function App() {
   const visibleEntries =
     scrollOffset > 0 ? entries.slice(0, Math.max(1, entries.length - scrollOffset)) : entries;
 
+  // Use termRows - 1 so Ink never triggers a 1-line terminal scroll in alternate-screen mode.
+  const viewportHeight = Math.max(12, termRows - 1);
+
   return (
     <>
       {loginCode ? (
         <PokeLoginScreen info={loginCode} />
       ) : (
-        <Box flexDirection="column" height={termRows} paddingX={1}>
+        <Box flexDirection="column" height={viewportHeight} paddingX={1}>
           <Box flexShrink={0}>
             <Header cwd={process.cwd()} gitSummary={gitSummary} />
           </Box>
@@ -833,24 +836,38 @@ export function App() {
             overflow="hidden"
           >
             {visibleEntries.map((e) => {
+              let node: React.ReactNode;
               switch (e.kind) {
                 case "user":
-                  return <UserMessage key={e.id} text={e.text} />;
+                  node = <UserMessage text={e.text} />;
+                  break;
                 case "assistant":
-                  return <AssistantMessage key={e.id} id={e.id} text={e.text} stream={e.stream} />;
+                  node = <AssistantMessage id={e.id} text={e.text} stream={e.stream} />;
+                  break;
                 case "system":
-                  return <SystemMessage key={e.id} text={e.text} />;
+                  node = <SystemMessage text={e.text} />;
+                  break;
                 case "error":
-                  return <ErrorMessage key={e.id} text={e.text} />;
+                  node = <ErrorMessage text={e.text} />;
+                  break;
                 case "tool":
-                  return (
+                  node = (
                     <ToolCard
-                      key={e.entry.id}
                       entry={e.entry}
                       expanded={e.entry.status === "error"}
                     />
                   );
+                  break;
               }
+              return (
+                <Box
+                  key={e.kind === "tool" ? e.entry.id : e.id}
+                  flexDirection="column"
+                  flexShrink={0}
+                >
+                  {node}
+                </Box>
+              );
             })}
           </Box>
           <Box flexDirection="column" flexShrink={0}>
