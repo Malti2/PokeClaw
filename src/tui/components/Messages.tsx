@@ -5,13 +5,20 @@ import { renderMarkdown } from "../markdown";
 import { resolvePercent, type ProgressEvent } from "../../tools/progress";
 
 export function UserMessage({ text }: { text: string }) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Text color={theme.user} bold>
-        ❯ You
-      </Text>
-      <Box marginLeft={2}>
-        <Text>{text}</Text>
+      <Box>
+        <Text backgroundColor="#2b303b" color={theme.user} bold>
+          {" ❯ You "}
+        </Text>
+      </Box>
+      <Box marginLeft={1} flexDirection="column">
+        {lines.map((line, i) => (
+          <Text key={i} backgroundColor="#1e222a" color="white">
+            {` ${line || " "} `}
+          </Text>
+        ))}
       </Box>
     </Box>
   );
@@ -67,11 +74,19 @@ export function AssistantMessage({
   const shown = isStreaming ? text.slice(0, visibleLen) : text;
 
   return (
-    <Box flexDirection="column" marginBottom={1}>
-      <Text color={theme.brand} bold>
-        🌴 Poke{isStreaming ? " ▍" : ""}
-      </Text>
-      <Box marginLeft={2} flexDirection="column">
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#3b404d"
+      paddingX={1}
+      marginBottom={1}
+    >
+      <Box marginBottom={0}>
+        <Text backgroundColor="#1e2b26" color={theme.brand} bold>
+          {` 🌴 Poke${isStreaming ? " ▍" : ""} `}
+        </Text>
+      </Box>
+      <Box marginTop={0} marginLeft={1} flexDirection="column">
         {renderMarkdown(shown)}
       </Box>
     </Box>

@@ -284,14 +284,14 @@ export function App() {
           id: uid(),
           text:
             ev.status === "failed"
-              ? `✗ Aufgabe fehlgeschlagen: ${ev.summary}`
-              : `✓ Aufgabe erledigt: ${ev.summary}`,
+              ? `✗ Task failed: ${ev.summary}`
+              : `✓ Task completed: ${ev.summary}`,
         },
       ]);
       // Only send a macOS notification banner for longer tasks (>= 45s).
       if (elapsedMs >= 45_000) {
         sendMacNotification(
-          ev.status === "failed" ? "PokeClaw — Aufgabe fehlgeschlagen" : "PokeClaw — Aufgabe erledigt",
+          ev.status === "failed" ? "PokeClaw — Task Failed" : "PokeClaw — Task Completed",
           ev.summary.slice(0, 140),
         );
       }
@@ -345,7 +345,7 @@ export function App() {
     activeTools.length > 0
       ? activeTools[activeTools.length - 1]
       : taskActive
-        ? (liveProgress?.message || "Aufgabe läuft")
+        ? (liveProgress?.message || "task running")
         : undefined;
 
   // Waiting / active-task elapsed-time ticker.

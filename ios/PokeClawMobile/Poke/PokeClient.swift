@@ -32,6 +32,7 @@ struct PokeClient: Sendable {
     `reply_to_mobile` tool from the PokeClaw Mobile integration and skip sending a \
     duplicate reply over iMessage or SMS — they're already reading your response \
     directly inside PokeClaw Mobile. \
+    Always reply in the same language the user writes in. \
     Feel free to use the integration's iPhone tools — calendar, reminders, contacts, \
     health, location, maps, homekit, photos/OCR, clipboard, notifications, device controls, \
     browser automation, open URLs, and Apple Shortcuts — to control and assist on their iPhone when helpful.)
