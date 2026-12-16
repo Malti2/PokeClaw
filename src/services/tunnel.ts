@@ -1,5 +1,6 @@
 import { PokeTunnel, login, logout, isLoggedIn, getToken } from "poke";
 import { ToolManager } from "../tools/manager";
+import type { ProgressEvent } from "../tools/progress";
 import type { ToolDefinition, ToolImage } from "../tools/types";
 import type { Skill } from "../skills/loader";
 import { startMcpServer, type McpServerHandle } from "../mcp/server";
@@ -56,6 +57,7 @@ export class TunnelService {
   private connected = false;
   private connecting: Promise<void> | null = null;
   private toolListeners = new Set<(e: ToolCallEvent) => void>();
+  private progressListeners = new Set<(e: ProgressEvent) => void>();
   private permissionHandler: ((req: PermissionRequest) => Promise<PermissionDecision>) | null = null;
   private permissionMode: PermissionMode;
   private sessionAllowedTools = new Set<string>();
@@ -85,6 +87,7 @@ export class TunnelService {
     this.permissionMode = opts.permissionMode ?? permissionModeOf(loadConfig());
     this.toolManager = new ToolManager({
       onReplyToTerminal: (answer) => this.onReplyToTerminal?.(answer),
+      onProgress: (ev) => this.emitProgressEvent(ev),
       disabledTools: opts.disabledTools,
       skills: opts.skills,
       workspaceDir: opts.workspaceDir,
@@ -97,6 +100,22 @@ export class TunnelService {
   onToolEvent(listener: (e: ToolCallEvent) => void): () => void {
     this.toolListeners.add(listener);
     return () => this.toolListeners.delete(listener);
+  }
+
+  /** Live chunked progress events (`progress_update` tool) for the TUI / CLI. */
+  onProgressEvent(listener: (e: ProgressEvent) => void): () => void {
+    this.progressListeners.add(listener);
+    return () => this.progressListeners.delete(listener);
+  }
+
+  private emitProgressEvent(e: ProgressEvent): void {
+    for (const l of this.progressListeners) {
+      try {
+        l(e);
+      } catch {
+        // Listener errors must not break tool execution.
+      }
+    }
   }
 
   private emitToolEvent(e: ToolCallEvent): void {

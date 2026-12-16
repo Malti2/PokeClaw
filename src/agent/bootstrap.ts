@@ -6,6 +6,8 @@ import { PokeClient, buildAgentMessage } from "../poke/client";
 import { loadConfig, DEFAULT_SKILLS_DIR, workspaceDirOf } from "../config";
 import { loadSkills, ensureSkillsDir, skillsCatalogNote, type Skill } from "../skills/loader";
 import { ensureWorkspace, workspaceContextNote } from "../workspace/workspace";
+import { syncMachineContext } from "../workspace/machine-sync";
+import { gitContextNote } from "../services/git-watcher";
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const BUNDLED_SKILLS_DIR = join(PROJECT_ROOT, "examples", "skills");
@@ -27,6 +29,8 @@ export function createAgentStack(opts: { logger?: TunnelLogger } = {}): AgentSta
   ensureSkillsDir(DEFAULT_SKILLS_DIR);
   const workspaceDir = workspaceDirOf(cfg);
   ensureWorkspace(workspaceDir);
+  // Keep MACHINE.md auto-synced (throttled to every 6h) without touching user notes.
+  syncMachineContext(workspaceDir);
 
   // User skills dir first, then custom skillsDirs, then bundled skills as fallback.
   const dirs = [DEFAULT_SKILLS_DIR, ...(cfg.skillsDirs ?? []), BUNDLED_SKILLS_DIR];
@@ -48,11 +52,15 @@ export function createAgentStack(opts: { logger?: TunnelLogger } = {}): AgentSta
   });
   const skillsNote = skillsCatalogNote(skills);
   const session = new AgentSession(tunnel, new PokeClient(cfg), {
-    noteBuilder: (prompt) =>
-      buildAgentMessage(prompt, {
-        workspaceNote: workspaceContextNote(workspaceDir) || undefined,
+    noteBuilder: (prompt) => {
+      const wsNote = workspaceContextNote(workspaceDir);
+      const gitNote = gitContextNote(process.cwd());
+      const combinedWs = [wsNote, gitNote].filter(Boolean).join("\n");
+      return buildAgentMessage(prompt, {
+        workspaceNote: combinedWs || undefined,
         skillsNote: skillsNote || undefined,
-      }),
+      });
+    },
   });
   return { tunnel, session, skills, workspaceDir };
 }

@@ -1,9 +1,11 @@
 import { bashTool } from "./bash";
+import { batchEditTool } from "./batch-edit";
 import { editTool } from "./edit";
 import { globTool } from "./glob";
 import { grepTool } from "./grep";
 import { listTool } from "./list";
 import { readTool } from "./read";
+import { createProgressTool, type ProgressEvent } from "./progress";
 import { createReplyTool } from "./reply";
 import { createTodoTools, TodoStore } from "./todo";
 import { webfetchTool } from "./webfetch";
@@ -19,6 +21,13 @@ import {
   uiWaitTool,
 } from "./ui";
 import { macAppsTool, macWindowsTool, clipboardTool } from "./macos";
+import {
+  systemHealthTool,
+  processMonitorTool,
+  processKillTool,
+  notifyTool,
+  macWorkspaceArrangeTool,
+} from "./system";
 import { createMemoryTools } from "./memory";
 import { createLoadSkillTool } from "./skill";
 import type { Skill } from "../skills/loader";
@@ -28,6 +37,8 @@ export interface ToolManagerOptions {
   todoStore?: TodoStore;
   /** Called when Poke invokes `reply_to_terminal` with its answer. */
   onReplyToTerminal?: (answer: string) => void;
+  /** Called when Poke invokes `progress_update` with a chunked progress event. */
+  onProgress?: (ev: ProgressEvent) => void;
   /** Tool names to exclude from the registry (user config). */
   disabledTools?: Set<string>;
   /** Loaded skills; enables the `load_skill` tool when non-empty. */
@@ -51,6 +62,7 @@ export class ToolManager {
       readTool,
       writeTool,
       editTool,
+      batchEditTool,
       listTool,
       globTool,
       grepTool,
@@ -66,7 +78,12 @@ export class ToolManager {
       uiWaitTool,
       macAppsTool,
       macWindowsTool,
+      macWorkspaceArrangeTool,
       clipboardTool,
+      systemHealthTool,
+      processMonitorTool,
+      processKillTool,
+      notifyTool,
       ...createTodoTools(this.todoStore),
     ];
     if (opts.workspaceDir) {
@@ -74,6 +91,9 @@ export class ToolManager {
     }
     if (opts.skills && opts.skills.length > 0) {
       defs.push(createLoadSkillTool(opts.skills));
+    }
+    if (opts.onProgress) {
+      defs.push(createProgressTool(opts.onProgress));
     }
     if (opts.onReplyToTerminal) {
       defs.push(createReplyTool(opts.onReplyToTerminal));
